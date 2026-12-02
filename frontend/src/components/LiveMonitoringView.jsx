@@ -18,6 +18,7 @@ import {
   Layers,
   Sparkles
 } from 'lucide-react';
+import { API_BASE } from '../services/api';
 
 export default function LiveMonitoringView({
   cameras = [],
@@ -27,6 +28,7 @@ export default function LiveMonitoringView({
   onSelectVehicle
 }) {
   const [subView, setSubView] = useState('ALL'); // 'ALL', 'CAMERAS', 'TOPOLOGY'
+  const [streamReloadKeys, setStreamReloadKeys] = useState({});
   const [isWebcamActive, setIsWebcamActive] = useState(false);
   const [webcamError, setWebcamError] = useState(null);
   const videoRef = useRef(null);
@@ -654,7 +656,11 @@ export default function LiveMonitoringView({
                       <button style={{ background: 'none', color: 'var(--text-secondary)', padding: '2px' }} title="Calibrate Line Crossing">
                         <Sliders size={13} />
                       </button>
-                      <button style={{ background: 'none', color: 'var(--text-secondary)', padding: '2px' }} title="Restart Stream">
+                      <button
+                        onClick={() => setStreamReloadKeys(prev => ({ ...prev, [cam.id]: Date.now() }))}
+                        style={{ background: 'none', color: 'var(--text-secondary)', padding: '2px', cursor: 'pointer' }}
+                        title="Restart Stream"
+                      >
                         <RefreshCw size={13} />
                       </button>
                       {onDeleteCamera && (
@@ -682,7 +688,8 @@ export default function LiveMonitoringView({
                   }}>
                     {/* Live Camera Stream (MJPEG) with Radar Grid Fallback */}
                     <img
-                      src={`/api/cameras/${cam.id}/stream`}
+                      key={`${cam.id}-${streamReloadKeys[cam.id] || 0}`}
+                      src={`${API_BASE}/cameras/${cam.id}/stream${streamReloadKeys[cam.id] ? `?t=${streamReloadKeys[cam.id]}` : ''}`}
                       alt={cam.name}
                       style={{
                         position: 'absolute',

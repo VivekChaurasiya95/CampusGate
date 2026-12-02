@@ -79,6 +79,34 @@ services:
       - campusgate-net
 
   # ----------------------------------------------------------------------------
+  # 3b. Multi-Camera AI Stream Ingestion Worker (RTSP / IP -> YOLOv11 ANPR)
+  # ----------------------------------------------------------------------------
+  vision-worker:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: campusgate-vision-worker
+    restart: unless-stopped
+    command: ["python", "-m", "backend.ingestion.multi_runner"]
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    environment:
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-campusgate}:${POSTGRES_PASSWORD:-campusgate_secret}@db:5432/${POSTGRES_DB:-campusgate_db}
+      - REDIS_URL=redis://redis:6379/0
+      - ENVIRONMENT=production
+      - DETECTION_CONF_THRESHOLD=${DETECTION_CONF_THRESHOLD:-0.35}
+      - PLATE_QUALITY_MIN_SCORE=${PLATE_QUALITY_MIN_SCORE:-0.40}
+    volumes:
+      - campusgate_static_crops:/app/backend/static
+    networks:
+      - campusgate-net
+
+  # ----------------------------------------------------------------------------
   # 4. React Single Page Application (Nginx Reverse Proxy & Static Server)
   # ----------------------------------------------------------------------------
   frontend:
