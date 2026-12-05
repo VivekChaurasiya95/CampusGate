@@ -474,6 +474,66 @@ export default function AddCameraModal({ isOpen, onClose, onAddCamera }) {
               </button>
             </div>
 
+            {/* Tailscale Private Network Quick Presets */}
+            <div style={{
+              marginTop: '8px',
+              padding: '8px 10px',
+              borderRadius: '8px',
+              backgroundColor: 'var(--bg-card-subtle)',
+              border: '1px solid var(--border-subtle)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '8px'
+            }}>
+              <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
+                <strong>Tailscale Tunnel:</strong> Use <code style={{ fontFamily: 'var(--font-mono)' }}>100.x.y.z</code> or <code style={{ fontFamily: 'var(--font-mono)' }}>*.ts.net</code>
+              </span>
+              <div style={{ display: 'flex', gap: '6px' }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStreamType('IP');
+                    setStreamUrl('http://100.x.y.z:8080/video');
+                    setTestResult(null);
+                  }}
+                  style={{
+                    padding: '3px 8px',
+                    borderRadius: '6px',
+                    border: '1px solid var(--border-medium)',
+                    backgroundColor: 'var(--bg-card)',
+                    color: 'var(--text-main)',
+                    fontSize: '10px',
+                    fontWeight: 600,
+                    cursor: 'pointer'
+                  }}
+                >
+                  Phone IP Webcam
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStreamType('RTSP');
+                    setStreamUrl('rtsp://admin:password@192.168.1.100:554/stream1');
+                    setTestResult(null);
+                  }}
+                  style={{
+                    padding: '3px 8px',
+                    borderRadius: '6px',
+                    border: '1px solid var(--border-medium)',
+                    backgroundColor: 'var(--bg-card)',
+                    color: 'var(--text-main)',
+                    fontSize: '10px',
+                    fontWeight: 600,
+                    cursor: 'pointer'
+                  }}
+                >
+                  LAN RTSP (Subnet)
+                </button>
+              </div>
+            </div>
+
             {/* Test Results Banner & Diagnostics */}
             {testResult && (
               <div style={{

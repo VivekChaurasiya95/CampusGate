@@ -215,17 +215,31 @@ def probe_camera_connection(stream_source: str, timeout_seconds: float = 3.0) ->
                 finally:
                     s.close()
         except socket.timeout:
+            is_private_lan = bool(host and (host.startswith("192.168.") or host.startswith("10.") or host.startswith("172.")))
+            is_tailscale = bool(host and (host.startswith("100.") or host.endswith(".ts.net")))
+            diagnostics = [
+                f"Verify camera at {host} is powered on and reachable on port {port}.",
+                f"Ensure port {port} is not blocked by a local firewall or subnet router.",
+            ]
+            if is_private_lan:
+                diagnostics.append(
+                    "Private LAN IP detected: if this backend runs in the cloud, bridge the LAN via Tailscale "
+                    "(--advertise-routes on a LAN device and --accept-routes on this server)."
+                )
+            elif is_tailscale:
+                diagnostics.append(
+                    "Tailscale endpoint detected: ensure Tailscale is running on both this server and the target device/subnet."
+                )
+            else:
+                diagnostics.append("Verify RTSP/HTTP streaming is enabled in the camera's configuration portal.")
+
             return {
                 "success": False,
                 "normalized_url": norm_url,
                 "protocol": protocol,
                 "latency_ms": round((time.time() - start_time) * 1000, 1),
                 "error": f"Connection timed out while contacting {host}:{port}.",
-                "diagnostics": [
-                    f"Verify camera at {host} is powered on and connected to the campus network.",
-                    f"Ensure port {port} is not blocked by a local firewall or subnet router.",
-                    "Verify RTSP is enabled in the camera's internal configuration portal."
-                ]
+                "diagnostics": diagnostics,
             }
         except Exception as e:
             logger.info(f"Socket pre-check note: {e}")
