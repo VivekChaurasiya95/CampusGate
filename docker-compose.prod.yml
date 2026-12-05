@@ -103,6 +103,12 @@ services:
       - PLATE_QUALITY_MIN_SCORE=${PLATE_QUALITY_MIN_SCORE:-0.40}
     volumes:
       - campusgate_static_crops:/app/backend/static
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import glob; assert any('multi_runner' in open(f, 'rb').read().decode('utf-8', 'ignore') for f in glob.glob('/proc/[0-9]*/cmdline'))\""]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     networks:
       - campusgate-net
 
