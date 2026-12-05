@@ -15,10 +15,9 @@ else
   echo "Tailscale is already installed."
 fi
 
-echo "[2/3] Enabling Linux IP forwarding so Docker containers can route via tailscale0..."
+echo "[2/3] Enabling Linux IPv4 forwarding so Docker containers can route via tailscale0..."
 sudo tee /etc/sysctl.d/99-tailscale.conf >/dev/null <<'EOF'
 net.ipv4.ip_forward = 1
-net.ipv6.conf.all.forwarding = 1
 EOF
 sudo sysctl -p /etc/sysctl.d/99-tailscale.conf
 
