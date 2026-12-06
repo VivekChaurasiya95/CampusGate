@@ -6,6 +6,9 @@ from dotenv import load_dotenv
 _BASE_DIR = Path(__file__).resolve().parent.parent.parent
 load_dotenv(_BASE_DIR / ".env")
 
+if "YOLO_CONFIG_DIR" not in os.environ:
+    os.environ["YOLO_CONFIG_DIR"] = str(_BASE_DIR / ".ultralytics")
+
 class Settings:
     BASE_DIR: Path = _BASE_DIR
     

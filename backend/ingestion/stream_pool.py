@@ -87,6 +87,37 @@ def validate_stream_source_security(source: Union[str, int]) -> None:
             logger.warning(f"Error parsing stream URL '{src_str}': {e}")
 
 
+def is_public_rtsp_url(source: Union[str, int, None]) -> bool:
+    """
+    Returns True if source is an explicit public/unauthenticated RTSP/RTSPS URL
+    (i.e. rtsp:// or rtsps:// with no embedded username/password credentials)
+    that passes stream security validation.
+    """
+    if source is None or isinstance(source, int):
+        return False
+
+    src_str = str(source).strip()
+    if not src_str or src_str.isdigit():
+        return False
+
+    if not src_str.lower().startswith(("rtsp://", "rtsps://")):
+        return False
+
+    try:
+        validate_stream_source_security(src_str)
+        parsed = urlparse(src_str)
+    except Exception:
+        return False
+
+    if not parsed.hostname:
+        return False
+
+    if parsed.username or parsed.password or "@" in (parsed.netloc or ""):
+        return False
+
+    return True
+
+
 def normalize_stream_source(source: Union[str, int]) -> str:
     """
     Intelligently normalizes user inputs into standard RTSP or HTTP URLs.
@@ -415,6 +446,52 @@ class CameraStreamPool:
         if ret:
             return buf.tobytes()
         return b""
+
+    def get_camera_telemetry(self, camera_id: str, stream_url: Optional[str] = None) -> dict:
+        """
+        Returns live stream pool telemetry for a camera without blocking on network I/O.
+        """
+        with self._pool_lock:
+            grabber = self._grabbers.get(camera_id)
+            source = self._sources.get(camera_id) or (
+                normalize_stream_source(stream_url) if stream_url else None
+            )
+
+        protocol = "UNCONFIGURED"
+        if source:
+            src_lower = str(source).lower()
+            if src_lower.startswith("rtsps://"):
+                protocol = "RTSPS"
+            elif src_lower.startswith("rtsp://"):
+                protocol = "RTSP"
+            elif src_lower.startswith(("http://", "https://")):
+                protocol = "HTTP/MJPEG"
+            elif str(source).isdigit():
+                protocol = "LOCAL_DEVICE"
+            else:
+                protocol = "VIDEO_FILE"
+
+        stream_active = bool(grabber and grabber.is_opened())
+        grabber_type = type(grabber).__name__ if grabber else "Standby"
+        last_frame_age_ms: Optional[float] = None
+        frame_resolution: Optional[str] = None
+
+        if grabber and isinstance(grabber, ThreadedRTSPGrabber):
+            with grabber._lock:
+                if grabber._latest_time > 0:
+                    last_frame_age_ms = round((time.time() - grabber._latest_time) * 1000, 1)
+                if grabber._latest_frame is not None:
+                    h, w = grabber._latest_frame.shape[:2]
+                    frame_resolution = f"{w}x{h}"
+
+        return {
+            "stream_active": stream_active,
+            "grabber_type": grabber_type,
+            "protocol": protocol,
+            "is_public_rtsp": is_public_rtsp_url(source or stream_url),
+            "last_frame_age_ms": last_frame_age_ms,
+            "frame_resolution": frame_resolution,
+        }
 
 
 camera_stream_pool = CameraStreamPool()
