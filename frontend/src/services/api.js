@@ -894,3 +894,28 @@ export async function testCameraConnection(streamUrl, timeout = 3.0) {
 
   return data;
 }
+
+export async function getCamerasTelemetry() {
+  const res = await fetch(`${API_BASE}/cameras/telemetry`, {
+    headers: getAuthHeaders()
+  });
+  if (!res.ok) {
+    throw new Error(`Failed to fetch camera telemetry: HTTP ${res.status}`);
+  }
+  return await res.json();
+}
+
+export async function pingCameraNode(cameraId, timeout = 3.0) {
+  const res = await fetch(
+    `${API_BASE}/cameras/${encodeURIComponent(cameraId)}/ping?timeout=${encodeURIComponent(timeout)}`,
+    {
+      method: 'POST',
+      headers: getAuthHeaders()
+    }
+  );
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.detail || `Ping failed: HTTP ${res.status}`);
+  }
+  return data;
+}

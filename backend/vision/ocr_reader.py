@@ -251,9 +251,17 @@ class EasyOCRPlateEngine:
     def __init__(self, use_gpu: bool = True):
         import easyocr
         import torch
+        from backend.core.config import settings
+        model_dir = str(settings.BASE_DIR / ".easyocr")
         gpu_available = use_gpu and torch.cuda.is_available()
         logger.info(f"Initializing EasyOCR reader (GPU: {gpu_available})...")
-        self.reader = easyocr.Reader(['en'], gpu=gpu_available, verbose=False)
+        self.reader = easyocr.Reader(
+            ['en'],
+            gpu=gpu_available,
+            model_storage_directory=model_dir,
+            user_network_directory=model_dir,
+            verbose=False
+        )
 
     @staticmethod
     def enhance_tiny_crop(crop: np.ndarray) -> np.ndarray:

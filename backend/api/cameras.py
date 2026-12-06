@@ -3,11 +3,15 @@ from typing import List, Optional, Dict, Any
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from backend.core.database import get_db
-from backend.core.auth import get_current_user
+from backend.core.config import settings
+from backend.core.database import get_db, engine
+from backend.core.auth import get_current_user, get_optional_current_user
 from backend.models.camera import Camera, CameraTopology
+from backend.models.observation import VehicleObservation
+from backend.models.entry import VehicleEntryEvent
 from backend.schemas.camera import (
     CameraCreate,
     CameraUpdate,
@@ -21,6 +25,7 @@ from backend.ingestion.stream_pool import (
     probe_camera_connection,
     normalize_stream_source,
     validate_stream_source_security,
+    is_public_rtsp_url,
 )
 
 router = APIRouter(prefix="/api/cameras", tags=["Cameras & Topology"])
@@ -47,14 +52,169 @@ class CameraConnectionTestPayload(BaseModel):
 @router.post("/test-connection")
 def test_camera_connection(
     payload: CameraConnectionTestPayload,
-    current_user: Dict[str, Any] = Depends(get_current_user)
+    current_user: Optional[Dict[str, Any]] = Depends(get_optional_current_user)
 ):
     """
     Probes an RTSP stream URL or Network Camera IP with zero UI freeze.
     Performs security check, socket pre-flight, and frame capture diagnostics.
+    Public RTSP URLs (rtsp:// / rtsps:// without credentials) are allowed without
+    authentication for testing purposes.
     """
-    _require_operator_role(current_user)
+    validate_stream_source_security(payload.stream_url)
+    if not is_public_rtsp_url(payload.stream_url):
+        if current_user is None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Authentication credentials were not provided."
+            )
+        _require_operator_role(current_user)
     return probe_camera_connection(payload.stream_url, timeout_seconds=payload.timeout or 3.0)
+
+
+@router.get("/telemetry")
+def get_cameras_telemetry(
+    db: Session = Depends(get_db),
+    current_user: Optional[Dict[str, Any]] = Depends(get_optional_current_user),
+):
+    """
+    Returns detailed per-camera telemetry (stream state, protocol, public RTSP flag,
+    observation/entry counts, topology routes) and system pipeline parameters.
+    """
+    cameras = db.query(Camera).all()
+    topologies = db.query(CameraTopology).all()
+
+    obs_rows = (
+        db.query(
+            VehicleObservation.camera_id,
+            func.count(VehicleObservation.id).label("obs_count"),
+            func.max(VehicleObservation.captured_at).label("last_seen"),
+        )
+        .group_by(VehicleObservation.camera_id)
+        .all()
+    )
+    obs_map = {
+        row.camera_id: {
+            "observation_count": int(row.obs_count or 0),
+            "last_seen_at": row.last_seen.isoformat() if row.last_seen else None,
+        }
+        for row in obs_rows
+    }
+
+    entry_rows = (
+        db.query(
+            VehicleEntryEvent.primary_camera_id,
+            func.count(VehicleEntryEvent.id).label("entry_count"),
+        )
+        .group_by(VehicleEntryEvent.primary_camera_id)
+        .all()
+    )
+    entry_map = {row.primary_camera_id: int(row.entry_count or 0) for row in entry_rows}
+
+    role = (current_user.get("role") or "").lower() if current_user else ""
+    is_operator = bool(current_user and (role in ["admin", "guard"] or current_user.get("is_superadmin")))
+
+    camera_details = []
+    for cam in cameras:
+        pool_info = camera_stream_pool.get_camera_telemetry(cam.id, cam.stream_url)
+        stream_url_display = cam.stream_url if is_operator else _mask_stream_url(cam.stream_url)
+
+        outbound_routes = [
+            {
+                "id": t.id,
+                "target_camera_id": t.destination_camera_id,
+                "min_travel_sec": t.expected_travel_time_min,
+                "max_travel_sec": t.expected_travel_time_max,
+                "route_metadata": t.route_metadata,
+            }
+            for t in topologies
+            if t.source_camera_id == cam.id
+        ]
+        inbound_routes = [
+            {
+                "id": t.id,
+                "source_camera_id": t.source_camera_id,
+                "min_travel_sec": t.expected_travel_time_min,
+                "max_travel_sec": t.expected_travel_time_max,
+                "route_metadata": t.route_metadata,
+            }
+            for t in topologies
+            if t.destination_camera_id == cam.id
+        ]
+
+        obs_info = obs_map.get(cam.id, {"observation_count": 0, "last_seen_at": None})
+        camera_details.append({
+            "id": cam.id,
+            "name": cam.name,
+            "stream_url": stream_url_display,
+            "physical_role": cam.physical_role,
+            "location_description": cam.location_description,
+            "is_active": cam.is_active,
+            "created_at": cam.created_at.isoformat() if cam.created_at else None,
+            **pool_info,
+            "observation_count": obs_info["observation_count"],
+            "last_seen_at": obs_info["last_seen_at"],
+            "entry_count": entry_map.get(cam.id, 0),
+            "outbound_routes": outbound_routes,
+            "inbound_routes": inbound_routes,
+        })
+
+    return {
+        "cameras": camera_details,
+        "pipeline": {
+            "weights_file": settings.WEIGHTS_PATH.name,
+            "weights_present": settings.WEIGHTS_PATH.exists(),
+            "detection_conf_threshold": settings.DETECTION_CONF_THRESHOLD,
+            "plate_quality_min_score": settings.PLATE_QUALITY_MIN_SCORE,
+            "crop_retention_hours": settings.CROP_RETENTION_HOURS,
+            "environment": settings.ENVIRONMENT,
+            "database_backend": "PostgreSQL" if "postgresql" in str(engine.url) else "SQLite (WAL)",
+            "total_topology_routes": len(topologies),
+        },
+    }
+
+
+@router.post("/{camera_id}/ping")
+def ping_camera_node(
+    camera_id: str,
+    timeout: float = 3.0,
+    db: Session = Depends(get_db),
+    current_user: Optional[Dict[str, Any]] = Depends(get_optional_current_user),
+):
+    """
+    Performs a live network/stream probe against a registered camera node and returns
+    real measured latency (ms), resolution, FPS, diagnostics, and preview thumbnail.
+    """
+    cam = db.query(Camera).filter(Camera.id == camera_id).first()
+    if not cam:
+        raise HTTPException(status_code=404, detail=f"Camera with ID '{camera_id}' not found")
+
+    if not cam.stream_url:
+        return {
+            "success": False,
+            "camera_id": cam.id,
+            "protocol": "UNCONFIGURED",
+            "latency_ms": 0.0,
+            "error": "No stream_url configured for this camera node.",
+            "diagnostics": ["Edit or recreate this camera node with a valid RTSP or HTTP stream URL."],
+        }
+
+    if not is_public_rtsp_url(cam.stream_url):
+        if current_user is None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Authentication credentials were not provided.",
+            )
+        _require_operator_role(current_user)
+
+    result = probe_camera_connection(cam.stream_url, timeout_seconds=timeout)
+    result["camera_id"] = cam.id
+    result["is_public_rtsp"] = is_public_rtsp_url(cam.stream_url)
+    # Never leak embedded credentials in ping response for non-operators
+    role = (current_user.get("role") or "").lower() if current_user else ""
+    is_operator = bool(current_user and (role in ["admin", "guard"] or current_user.get("is_superadmin")))
+    if not is_operator and "normalized_url" in result:
+        result["normalized_url"] = _mask_stream_url(result["normalized_url"])
+    return result
 
 
 @router.get("/{camera_id}/frame")
@@ -200,11 +360,11 @@ def delete_topology(
 @router.get("", response_model=List[CameraResponse])
 def list_cameras(
     db: Session = Depends(get_db),
-    current_user: Dict[str, Any] = Depends(get_current_user)
+    current_user: Optional[Dict[str, Any]] = Depends(get_optional_current_user)
 ):
     cameras = db.query(Camera).all()
-    role = (current_user.get("role") or "").lower()
-    is_operator = role in ["admin", "guard"] or current_user.get("is_superadmin")
+    role = (current_user.get("role") or "").lower() if current_user else ""
+    is_operator = bool(current_user and (role in ["admin", "guard"] or current_user.get("is_superadmin")))
     if not is_operator:
         # Prevent credential leakage: mask passwords in RTSP URLs for non-operators
         sanitized = []
@@ -220,17 +380,27 @@ def list_cameras(
 def create_camera(
     payload: CameraCreate,
     db: Session = Depends(get_db),
-    current_user: Dict[str, Any] = Depends(get_current_user)
+    current_user: Optional[Dict[str, Any]] = Depends(get_optional_current_user)
 ):
-    _require_operator_role(current_user)
+    data = payload.model_dump()
+    stream_url = data.get("stream_url")
+    if stream_url:
+        validate_stream_source_security(stream_url)
+
+    if not (stream_url and is_public_rtsp_url(stream_url)):
+        if current_user is None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Authentication credentials were not provided."
+            )
+        _require_operator_role(current_user)
+
     existing = db.query(Camera).filter(Camera.id == payload.id).first()
     if existing:
         raise HTTPException(status_code=400, detail=f"Camera with ID '{payload.id}' already exists")
 
-    data = payload.model_dump()
-    if data.get("stream_url"):
-        validate_stream_source_security(data["stream_url"])
-        data["stream_url"] = normalize_stream_source(data["stream_url"])
+    if stream_url:
+        data["stream_url"] = normalize_stream_source(stream_url)
 
     camera = Camera(**data)
     db.add(camera)

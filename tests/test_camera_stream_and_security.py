@@ -8,8 +8,17 @@ from backend.ingestion.stream_pool import (
     validate_stream_source_security,
     generate_fallback_frame,
     camera_stream_pool,
+    is_public_rtsp_url,
 )
-from backend.api.cameras import _require_operator_role
+from backend.api.cameras import (
+    _require_operator_role,
+    test_camera_connection as probe_connection_endpoint,
+    create_camera,
+    get_cameras_telemetry,
+    ping_camera_node,
+    CameraConnectionTestPayload,
+)
+from backend.schemas.camera import CameraCreate
 from backend.api.vision import get_plate_crop
 from backend.core.config import settings
 
@@ -85,4 +94,137 @@ def test_crop_path_traversal_prevention():
         get_plate_crop("static/../../../../../../windows/system32/cmd.exe")
     assert exc.value.status_code == 403
     assert "Access denied" in exc.value.detail
+
+
+def test_is_public_rtsp_url():
+    """Verify public RTSP detection without embedded credentials."""
+    assert is_public_rtsp_url("rtsp://rtsp.stream/pattern") is True
+    assert is_public_rtsp_url("rtsps://stream.example.com:322/live") is True
+    assert is_public_rtsp_url("rtsp://admin:pass@192.168.1.100:554/stream1") is False
+    assert is_public_rtsp_url("rtsp://user@192.168.1.100/stream1") is False
+    assert is_public_rtsp_url("http://192.168.1.100:8080/video") is False
+    assert is_public_rtsp_url("0") is False
+    assert is_public_rtsp_url("file:///etc/passwd") is False
+    assert is_public_rtsp_url("rtsp://169.254.169.254/live") is False
+
+
+def test_public_rtsp_allowed_without_auth():
+    """Public RTSP URLs are allowed without authentication or operator role for testing."""
+    with patch("backend.api.cameras.probe_camera_connection", return_value={"success": True, "protocol": "RTSP"}) as mock_probe:
+        res = probe_connection_endpoint(
+            CameraConnectionTestPayload(stream_url="rtsp://rtsp.stream/pattern", timeout=2.0),
+            current_user=None,
+        )
+        assert res["success"] is True
+        mock_probe.assert_called_once_with("rtsp://rtsp.stream/pattern", timeout_seconds=2.0)
+
+        # Even a regular non-operator user can test a public RTSP URL
+        res_user = probe_connection_endpoint(
+            CameraConnectionTestPayload(stream_url="rtsp://rtsp.stream/pattern", timeout=2.0),
+            current_user={"role": "user"},
+        )
+        assert res_user["success"] is True
+
+    # Authenticated RTSP URL still requires authentication & operator role
+    with pytest.raises(HTTPException) as exc_unauth:
+        probe_connection_endpoint(
+            CameraConnectionTestPayload(stream_url="rtsp://admin:pass@192.168.1.100:554/stream1"),
+            current_user=None,
+        )
+    assert exc_unauth.value.status_code == 401
+
+    with pytest.raises(HTTPException) as exc_forbid:
+        probe_connection_endpoint(
+            CameraConnectionTestPayload(stream_url="rtsp://admin:pass@192.168.1.100:554/stream1"),
+            current_user={"role": "user"},
+        )
+    assert exc_forbid.value.status_code == 403
+
+
+def test_create_camera_public_rtsp_without_auth():
+    """Creating a camera with a public RTSP URL succeeds without auth, and cleans up."""
+    from backend.core.database import SessionLocal
+    from backend.models.camera import Camera
+
+    db = SessionLocal()
+    cam_id = "CAM-TEST-PUBLIC-RTSP"
+    try:
+        existing = db.query(Camera).filter(Camera.id == cam_id).first()
+        if existing:
+            db.delete(existing)
+            db.commit()
+
+        cam = create_camera(
+            CameraCreate(
+                id=cam_id,
+                name="Public Test Cam",
+                stream_url="rtsp://rtsp.stream/pattern",
+                physical_role="ENTRY",
+            ),
+            db=db,
+            current_user=None,
+        )
+        assert cam.id == cam_id
+        assert cam.stream_url == "rtsp://rtsp.stream/pattern"
+    finally:
+        camera_stream_pool.unregister_camera(cam_id)
+        existing = db.query(Camera).filter(Camera.id == cam_id).first()
+        if existing:
+            db.delete(existing)
+            db.commit()
+        db.close()
+
+
+def test_camera_telemetry_and_ping():
+    """Verify /api/cameras/telemetry and /api/cameras/{id}/ping return real camera & pipeline parameters."""
+    from backend.core.database import SessionLocal
+    from backend.models.camera import Camera
+
+    db = SessionLocal()
+    cam_id = "CAM-TEST-TELEMETRY"
+    try:
+        existing = db.query(Camera).filter(Camera.id == cam_id).first()
+        if existing:
+            db.delete(existing)
+            db.commit()
+
+        create_camera(
+            CameraCreate(
+                id=cam_id,
+                name="Telemetry Test Cam",
+                stream_url="rtsp://rtsp.stream/pattern",
+                physical_role="ENTRY",
+            ),
+            db=db,
+            current_user=None,
+        )
+
+        telemetry = get_cameras_telemetry(db=db, current_user=None)
+        assert "cameras" in telemetry
+        assert "pipeline" in telemetry
+        assert "detection_conf_threshold" in telemetry["pipeline"]
+        assert "plate_quality_min_score" in telemetry["pipeline"]
+
+        cam_entry = next(c for c in telemetry["cameras"] if c["id"] == cam_id)
+        assert cam_entry["protocol"] == "RTSP"
+        assert cam_entry["is_public_rtsp"] is True
+        assert "observation_count" in cam_entry
+        assert "outbound_routes" in cam_entry
+
+        with patch(
+            "backend.api.cameras.probe_camera_connection",
+            return_value={"success": True, "latency_ms": 42.5, "protocol": "RTSP", "resolution": "1280x720", "fps": 25.0},
+        ):
+            ping_res = ping_camera_node(cam_id, timeout=2.0, db=db, current_user=None)
+            assert ping_res["success"] is True
+            assert ping_res["latency_ms"] == 42.5
+            assert ping_res["camera_id"] == cam_id
+            assert ping_res["is_public_rtsp"] is True
+    finally:
+        camera_stream_pool.unregister_camera(cam_id)
+        existing = db.query(Camera).filter(Camera.id == cam_id).first()
+        if existing:
+            db.delete(existing)
+            db.commit()
+        db.close()
 

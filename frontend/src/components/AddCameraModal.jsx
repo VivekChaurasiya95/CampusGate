@@ -417,7 +417,7 @@ export default function AddCameraModal({ isOpen, onClose, onAddCamera }) {
                 {streamType === 'RTSP' ? 'RTSP Video Stream URL or Camera IP' : 'Network IP / HTTP Video Stream URL'}
               </label>
               <span style={{ fontSize: '10px', color: 'var(--accent-primary)', fontWeight: 600 }}>
-                {streamType === 'RTSP' ? 'rtsp://user:pass@ip:554/stream or 192.168.1.x' : 'http://ip:port/video'}
+                {streamType === 'RTSP' ? 'rtsp://[user:pass@]host:554/stream or public rtsp://' : 'http://ip:port/video'}
               </span>
             </div>
             <div style={{ display: 'flex', gap: '8px' }}>
@@ -530,6 +530,26 @@ export default function AddCameraModal({ isOpen, onClose, onAddCamera }) {
                   }}
                 >
                   LAN RTSP (Subnet)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStreamType('RTSP');
+                    setStreamUrl('rtsp://rtsp.stream/pattern');
+                    setTestResult(null);
+                  }}
+                  style={{
+                    padding: '3px 8px',
+                    borderRadius: '6px',
+                    border: '1px solid var(--border-medium)',
+                    backgroundColor: 'var(--bg-card)',
+                    color: 'var(--text-main)',
+                    fontSize: '10px',
+                    fontWeight: 600,
+                    cursor: 'pointer'
+                  }}
+                >
+                  Public RTSP (Test)
                 </button>
               </div>
             </div>
