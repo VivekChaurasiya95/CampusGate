@@ -154,7 +154,7 @@ export default function VehiclesView({
             owner_name: m.name,
             associated_person: m.name,
             vehicle_type: m.vehicleType?.includes('Bike') ? 'Bike' : 'Car',
-            status: m.passStatus.includes('Active') ? 'Active' : 'Inactive',
+            status: (m.passStatus || 'Active').includes('Active') ? 'Active' : 'Inactive',
             valid_till: m.validTill,
             department: m.department
           } : null,
@@ -173,7 +173,7 @@ export default function VehiclesView({
           initials: m.initials,
           vehicle_type: m.vehicleType?.includes('Bike') ? 'Bike' : (hasPlate ? 'Car' : 'None'),
           model: m.vehicleType || 'Pedestrian / Duty Staff',
-          status: m.passStatus.includes('Active') ? 'Active' : (m.passStatus.includes('Super') ? 'Active' : 'Inactive'),
+          status: (m.passStatus || 'Active').includes('Active') ? 'Active' : ((m.passStatus || '').includes('Super') ? 'Active' : 'Inactive'),
           valid_till: m.validTill,
           hasVehicle: Boolean(hasPlate)
         });

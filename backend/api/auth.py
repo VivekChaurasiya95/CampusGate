@@ -418,6 +418,7 @@ def list_registered_users(
         role_upper = (u.role or "user").upper()
         user_type = "ADMIN" if (u.is_superadmin or role_upper == "ADMIN") else ("GUARD" if role_upper == "GUARD" else "STUDENT")
         linked_plates = vehicles_by_owner.get((u.name or "").strip().lower(), [])
+        initials = "".join(part[0] for part in (u.name or "CM").split()[:2]).upper() or "CM"
         result.append({
             "id": u.id,
             "name": u.name,
@@ -426,8 +427,12 @@ def list_registered_users(
             "userType": user_type,
             "department": u.department or "Campus Member",
             "avatar": u.avatar_url,
+            "initials": initials,
             "is_superadmin": bool(u.is_superadmin),
             "vehicles": linked_plates,
+            "vehicleType": "Car" if linked_plates else "Pedestrian / Duty Staff",
+            "passStatus": "Active Clearance" if u.is_active else "Inactive",
+            "validTill": "31 Dec 2026",
             "rollNumber": f"GID-{u.google_id[-6:]}" if u.google_id else u.id.upper(),
         })
     return result

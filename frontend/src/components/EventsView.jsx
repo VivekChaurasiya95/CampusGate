@@ -1,476 +1,100 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
-  Download,
+  ShieldAlert,
   Search,
-  ArrowUpRight,
-  ArrowDownLeft
+  Download,
+  CheckCircle2,
+  XCircle,
+  Clock,
+  Camera
 } from 'lucide-react';
 
-// Daily Vehicle Ingress & Egress Camera Relay Audit Data
-export const DAILY_VEHICLE_RELAYS = [
-  {
-    id: 'rel-101',
-    plate_number: 'MP07AB1234',
-    owner_name: 'Rajesh Gupta',
-    associated_person: 'Arin Gupta (Student - CSE 7th Sem)',
-    vehicle_type: 'Car (Hyundai i20 White)',
-    category: 'STUDENT_PASS',
-    image_url: '/assets/ChatGPT Image Sep 27, 2026, 11_19_50 AM.png',
-    status: 'EXITED',
-    dwell_time: '8h 33m',
-
-    // Ingress (Entry)
-    entry_time: '08:42 AM',
-    entry_gate: 'Gate 1 - North Main Entry',
-    entry_camera: 'CAM-GATE-01',
-    entry_lane: 'Inbound Lane 1',
-
-    // Egress (Exit)
-    exit_time: '05:15 PM',
-    exit_gate: 'Gate 2 - South Outbound Gate',
-    exit_camera: 'CAM-GATE-02',
-    exit_lane: 'Outbound Lane 2',
-
-    relay_summary: 'Gate 1 ➔ Academic Road ➔ Parking Zone A ➔ Gate 2',
-    relay_path: [
-      {
-        step: 1,
-        time: '08:42:15 AM',
-        camera_id: 'CAM-GATE-01',
-        camera_name: 'Gate 1 - North Main Entry',
-        type: 'INGRESS',
-        action: 'Ingress Line Crossed',
-        note: 'Plate detected with 0.96 confidence. Automated barrier lifted.'
-      },
-      {
-        step: 2,
-        time: '08:45:30 AM',
-        camera_id: 'CAM-CORRIDOR-01',
-        camera_name: 'Academic Road Checkpoint',
-        type: 'RELAY',
-        action: 'In-Transit Relay Handoff',
-        note: 'Transit duration 3m 15s (Expected: 2-5m). Normal campus speed.'
-      },
-      {
-        step: 3,
-        time: '08:48:10 AM',
-        camera_id: 'CAM-PARK-01',
-        camera_name: 'Parking Zone A Camera',
-        type: 'ZONE_INGRESS',
-        action: 'Vehicle Parked',
-        note: 'Slot A-14 occupied. Engine off.'
-      },
-      {
-        step: 4,
-        time: '05:08:40 PM',
-        camera_id: 'CAM-ROAD-02',
-        camera_name: 'Central Library Roundabout',
-        type: 'RELAY',
-        action: 'Outbound Corridor Relay',
-        note: 'Vehicle departed parking slot, moving toward Gate 2.'
-      },
-      {
-        step: 5,
-        time: '05:15:22 PM',
-        camera_id: 'CAM-GATE-02',
-        camera_name: 'Gate 2 - South Outbound Gate',
-        type: 'EGRESS',
-        action: 'Egress Line Crossed',
-        note: 'Vehicle departed campus. Journey concluded.'
-      }
-    ]
-  },
-  {
-    id: 'rel-102',
-    plate_number: 'MP07CD5678',
-    owner_name: 'Priya Sharma',
-    associated_person: 'Priya Sharma (Student - ECE 5th Sem)',
-    vehicle_type: 'Bike (Royal Enfield 350 Black)',
-    category: 'STUDENT_PASS',
-    image_url: '/assets/ChatGPT Image Sep 27, 2026, 11_17_25 AM.png',
-    status: 'ON_CAMPUS',
-    dwell_time: '2h 45m (Active)',
-
-    // Ingress (Entry)
-    entry_time: '09:10 AM',
-    entry_gate: 'Gate 2 - Side Entry Gate',
-    entry_camera: 'CAM-GATE-02',
-    entry_lane: 'Two-Wheeler Inbound Lane',
-
-    // Egress (Exit)
-    exit_time: 'Currently Inside',
-    exit_gate: 'Not Yet Exited',
-    exit_camera: 'Active on Campus Relay',
-    exit_lane: 'N/A',
-
-    relay_summary: 'Gate 2 ➔ Science Block Corridor ➔ Two-Wheeler Parking B',
-    relay_path: [
-      {
-        step: 1,
-        time: '09:10:04 AM',
-        camera_id: 'CAM-GATE-02',
-        camera_name: 'Gate 2 - Side Entry Gate',
-        type: 'INGRESS',
-        action: 'Ingress Line Crossed',
-        note: 'Verified student pass. Helmet detected.'
-      },
-      {
-        step: 2,
-        time: '09:12:45 AM',
-        camera_id: 'CAM-SCIENCE-01',
-        camera_name: 'Science Block Corridor',
-        type: 'RELAY',
-        action: 'In-Transit Relay Handoff',
-        note: 'Transit duration 2m 41s. Vehicle moving within campus speed limit.'
-      },
-      {
-        step: 3,
-        time: '09:14:20 AM',
-        camera_id: 'CAM-BIKE-PARK',
-        camera_name: 'Two-Wheeler Parking B',
-        type: 'ZONE_INGRESS',
-        action: 'Currently Parked',
-        note: 'Stationary for 2h 45m. Monitored by Parking Relay.'
-      }
-    ]
-  },
-  {
-    id: 'rel-103',
-    plate_number: 'MP07EF9012',
-    owner_name: 'Dr. Amit Verma',
-    associated_person: 'Dr. Amit Verma (Faculty - HOD Mechanical)',
-    vehicle_type: 'Car (Maruti Suzuki Swift Red)',
-    category: 'FACULTY_PASS',
-    image_url: '/assets/ChatGPT Image Sep 27, 2026, 11_17_25 AM.png',
-    status: 'EXITED',
-    dwell_time: '5h 15m',
-
-    // Ingress (Entry)
-    entry_time: '08:15 AM',
-    entry_gate: 'Gate 1 - North Main Entry',
-    entry_camera: 'CAM-GATE-01',
-    entry_lane: 'VIP / Faculty Priority Lane',
-
-    // Egress (Exit)
-    exit_time: '01:30 PM',
-    exit_gate: 'Gate 1 - North Main Entry',
-    exit_camera: 'CAM-GATE-01',
-    exit_lane: 'Outbound Lane 1',
-
-    relay_summary: 'Gate 1 ➔ Admin Loop ➔ Faculty Parking ➔ Gate 1',
-    relay_path: [
-      {
-        step: 1,
-        time: '08:15:10 AM',
-        camera_id: 'CAM-GATE-01',
-        camera_name: 'Gate 1 - North Main Entry',
-        type: 'INGRESS',
-        action: 'Priority Ingress',
-        note: 'Faculty RFID & Plate OCR matched. Instant automated lift.'
-      },
-      {
-        step: 2,
-        time: '08:18:22 AM',
-        camera_id: 'CAM-ADMIN-01',
-        camera_name: 'Admin Block Loop',
-        type: 'RELAY',
-        action: 'Internal Relay Handoff',
-        note: 'En route to reserved Faculty Parking.'
-      },
-      {
-        step: 3,
-        time: '08:20:05 AM',
-        camera_id: 'CAM-FAC-PARK',
-        camera_name: 'Faculty Reserved Parking',
-        type: 'ZONE_INGRESS',
-        action: 'Parked in Slot F-04',
-        note: 'Parked for 5h 05m.'
-      },
-      {
-        step: 4,
-        time: '01:30:18 PM',
-        camera_id: 'CAM-GATE-01',
-        camera_name: 'Gate 1 - North Main Entry',
-        type: 'EGRESS',
-        action: 'Egress Line Crossed',
-        note: 'Outbound departure recorded.'
-      }
-    ]
-  },
-  {
-    id: 'rel-104',
-    plate_number: 'MP07XY9999',
-    owner_name: 'Guest Driver',
-    associated_person: 'Visitor (Host: Dr. Amit Verma, Mechanical)',
-    vehicle_type: 'Car (Honda City Silver)',
-    category: 'DAY_VISITOR_PASS',
-    image_url: '/assets/ChatGPT Image Sep 27, 2026, 11_19_50 AM.png',
-    status: 'EXITED',
-    dwell_time: '47m (Short Visit)',
-
-    // Ingress (Entry)
-    entry_time: '10:41 AM',
-    entry_gate: 'Gate 1 - North Main Entry',
-    entry_camera: 'CAM-GATE-01',
-    entry_lane: 'Visitor Verification Lane',
-
-    // Egress (Exit)
-    exit_time: '11:28 AM',
-    exit_gate: 'Gate 1 - North Main Entry',
-    exit_camera: 'CAM-GATE-01',
-    exit_lane: 'Outbound Lane 1',
-
-    relay_summary: 'Gate 1 ➔ Admin Reception ➔ Visitor Bay ➔ Gate 1',
-    relay_path: [
-      {
-        step: 1,
-        time: '10:41:28 AM',
-        camera_id: 'CAM-GATE-01',
-        camera_name: 'Gate 1 - North Main Entry',
-        type: 'INGRESS',
-        action: 'Visitor Pass Issued',
-        note: 'Unlisted vehicle. Guard issued 1-day pass for Mechanical Dept meeting.'
-      },
-      {
-        step: 2,
-        time: '10:44:12 AM',
-        camera_id: 'CAM-ADMIN-01',
-        camera_name: 'Admin Block Front Bay',
-        type: 'RELAY',
-        action: 'Visitor Bay Parking',
-        note: 'Parked at short-term visitor bay.'
-      },
-      {
-        step: 3,
-        time: '11:28:44 AM',
-        camera_id: 'CAM-GATE-01',
-        camera_name: 'Gate 1 - North Main Entry',
-        type: 'EGRESS',
-        action: 'Visitor Pass Returned & Logged Out',
-        note: 'Exit clearance verified. Total campus stay: 47 minutes.'
-      }
-    ]
-  },
-  {
-    id: 'rel-105',
-    plate_number: 'MP07GH3456',
-    owner_name: 'Sunita Singh',
-    associated_person: 'Rohan Singh (Student - Civil Eng)',
-    vehicle_type: 'Car (Hyundai Creta Grey)',
-    category: 'STUDENT_PASS',
-    image_url: '/assets/ChatGPT Image Sep 27, 2026, 11_19_51 AM.png',
-    status: 'OVERSTAY_ALERT',
-    dwell_time: '7h 52m (Overstay Alert)',
-
-    // Ingress (Entry)
-    entry_time: '07:45 AM',
-    entry_gate: 'Gate 2 - Side Entry Gate',
-    entry_camera: 'CAM-GATE-02',
-    entry_lane: 'Inbound Lane 2',
-
-    // Egress (Exit)
-    exit_time: 'Currently Inside',
-    exit_gate: 'Not Yet Exited',
-    exit_camera: 'Workshop Camera Relay',
-    exit_lane: 'N/A',
-
-    relay_summary: 'Gate 2 ➔ Workshop Corridor ➔ Heavy Labs Yard',
-    relay_path: [
-      {
-        step: 1,
-        time: '07:45:18 AM',
-        camera_id: 'CAM-GATE-02',
-        camera_name: 'Gate 2 - Side Entry Gate',
-        type: 'INGRESS',
-        action: 'Early Morning Ingress',
-        note: 'Passed Gate 2 check.'
-      },
-      {
-        step: 2,
-        time: '07:49:50 AM',
-        camera_id: 'CAM-WORKSHOP-01',
-        camera_name: 'Workshop & Civil Labs Corridor',
-        type: 'RELAY',
-        action: 'Relay Checkpoint Passed',
-        note: 'Observed heading toward heavy machinery shed.'
-      },
-      {
-        step: 3,
-        time: '07:54:10 AM',
-        camera_id: 'CAM-WORKSHOP-02',
-        camera_name: 'Civil Labs Rear Lot',
-        type: 'ZONE_INGRESS',
-        action: 'Parked in Non-Standard Bay',
-        note: 'Stationary for 7h 52m. Triggered campus dwell-time limit flag.'
-      }
-    ]
-  },
-  {
-    id: 'rel-106',
-    plate_number: 'MP07IJ7890',
-    owner_name: 'Vikram Mehta',
-    associated_person: 'Vikram Mehta (Staff - Accounts)',
-    vehicle_type: 'Bike (Honda Activa 6G Grey)',
-    category: 'STAFF_PASS',
-    image_url: '/assets/ChatGPT Image Sep 27, 2026, 11_17_25 AM.png',
-    status: 'EXITED',
-    dwell_time: '7h 48m',
-
-    // Ingress (Entry)
-    entry_time: '09:02 AM',
-    entry_gate: 'Gate 1 - North Main Entry',
-    entry_camera: 'CAM-GATE-01',
-    entry_lane: 'Two-Wheeler Lane',
-
-    // Egress (Exit)
-    exit_time: '04:50 PM',
-    exit_gate: 'Gate 1 - North Main Entry',
-    exit_camera: 'CAM-GATE-01',
-    exit_lane: 'Outbound Lane 1',
-
-    relay_summary: 'Gate 1 ➔ Admin Loop ➔ Staff Two-Wheeler Bay ➔ Gate 1',
-    relay_path: [
-      {
-        step: 1,
-        time: '09:02:11 AM',
-        camera_id: 'CAM-GATE-01',
-        camera_name: 'Gate 1 - North Main Entry',
-        type: 'INGRESS',
-        action: 'Staff Ingress Cleared',
-        note: 'Pass active.'
-      },
-      {
-        step: 2,
-        time: '09:05:40 AM',
-        camera_id: 'CAM-STAFF-PARK',
-        camera_name: 'Staff Two-Wheeler Bay',
-        type: 'ZONE_INGRESS',
-        action: 'Parked for Duty Shift',
-        note: 'Logged in for Accounts branch duty.'
-      },
-      {
-        step: 3,
-        time: '04:50:33 PM',
-        camera_id: 'CAM-GATE-01',
-        camera_name: 'Gate 1 - North Main Entry',
-        type: 'EGRESS',
-        action: 'Duty Shift Departure',
-        note: 'Egress verified. Left campus via Gate 1.'
-      }
-    ]
-  }
-];
-
-export default function EventsView() {
+export default function EventsView({
+  events = [],
+  recentEntries = [],
+  onResolveEvent
+}) {
   const [activeFilter, setActiveFilter] = useState('ALL');
-  const [selectedRecord, setSelectedRecord] = useState(DAILY_VEHICLE_RELAYS[0]);
   const [searchTerm, setSearchTerm] = useState('');
+  const [selectedId, setSelectedId] = useState(null);
 
-  // Filter logic
-  const filtered = DAILY_VEHICLE_RELAYS.filter((item) => {
-    // Search match
-    const matchSearch =
-      searchTerm === '' ||
-      item.plate_number.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      item.owner_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      item.associated_person.toLowerCase().includes(searchTerm.toLowerCase());
+  const records = useMemo(() => {
+    const source = recentEntries.length > 0 ? recentEntries : events;
+    return source.map((item) => {
+      const status = item.entry_status || item.status || 'REVIEW_REQUIRED';
+      const identity = item.identity_status || 'IDENTIFIED';
+      const isReview = identity === 'REVIEW_REQUIRED' || status === 'REVIEW_REQUIRED';
+      const isUnauthorized = status === 'NOT_MATCHED' || status === 'FLAGGED_UNLISTED' || status === 'Open';
+      return {
+        id: item.id,
+        plate_number: item.plate_number || item.vehicle_no || 'UNKNOWN',
+        camera_name: item.camera_name || item.camera || 'Gate Camera',
+        status,
+        identity_status: identity,
+        isReview,
+        isUnauthorized,
+        confidence: item.confidence ? `${Math.round(Number(item.confidence) * 100)}%` : '--',
+        reason: item.review_reason || item.action_taken || 'Automated gate observation',
+        timestamp: item.first_seen_at
+          ? new Date(item.first_seen_at).toLocaleString()
+          : (item.time || 'Recent')
+      };
+    });
+  }, [events, recentEntries]);
 
-    if (!matchSearch) return false;
+  const filtered = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return records.filter((r) => {
+      const matchesSearch =
+        !q ||
+        r.plate_number.toLowerCase().includes(q) ||
+        r.camera_name.toLowerCase().includes(q) ||
+        r.reason.toLowerCase().includes(q);
+      if (!matchesSearch) return false;
+      if (activeFilter === 'REVIEW') return r.isReview;
+      if (activeFilter === 'UNAUTHORIZED') return r.isUnauthorized;
+      if (activeFilter === 'AUTHORIZED') return r.status === 'AUTHORIZED';
+      return true;
+    });
+  }, [records, searchTerm, activeFilter]);
 
-    if (activeFilter === 'ALL') return true;
-    if (activeFilter === 'ON_CAMPUS') return item.status === 'ON_CAMPUS';
-    if (activeFilter === 'EXITED') return item.status === 'EXITED';
-    if (activeFilter === 'ALERTS') return item.status === 'OVERSTAY_ALERT';
-    return true;
-  });
+  useEffect(() => {
+    if (filtered.length > 0 && !filtered.some((r) => r.id === selectedId)) {
+      setSelectedId(filtered[0].id);
+    } else if (filtered.length === 0) {
+      setSelectedId(null);
+    }
+  }, [filtered, selectedId]);
 
-  // Export Daily Relay Journey Log to CSV
+  const selectedRecord = filtered.find((r) => r.id === selectedId) || null;
+
   const handleExportCSV = () => {
-    const headers = [
-      'Plate Number',
-      'Owner / Person',
-      'Vehicle Type',
-      'Entry Time',
-      'Entry Gate',
-      'Entry Camera Relay',
-      'Exit Time',
-      'Exit Gate',
-      'Exit Camera Relay',
-      'Total Dwell Time',
-      'Status'
-    ];
-
-    const rows = DAILY_VEHICLE_RELAYS.map((r) => [
+    const headers = ['ID', 'Plate Number', 'Camera', 'Authorization Status', 'Identity Status', 'Confidence', 'Reason', 'Timestamp'];
+    const rows = filtered.map((r) => [
+      r.id,
       r.plate_number,
-      `"${r.associated_person}"`,
-      `"${r.vehicle_type}"`,
-      r.entry_time,
-      `"${r.entry_gate}"`,
-      r.entry_camera,
-      r.exit_time,
-      `"${r.exit_gate}"`,
-      r.exit_camera,
-      r.dwell_time,
-      r.status
+      `"${r.camera_name}"`,
+      r.status,
+      r.identity_status,
+      r.confidence,
+      `"${r.reason.replace(/"/g, '""')}"`,
+      `"${r.timestamp}"`
     ]);
-
-    const csvContent =
-      'data:text/csv;charset=utf-8,' +
-      [headers.join(','), ...rows.map((row) => row.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
+    const csv = [headers.join(','), ...rows.map((row) => row.join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute(
-      'download',
-      `campus_gate_daily_ingress_egress_relays_${new Date().toISOString().slice(0, 10)}.csv`
-    );
+    link.href = url;
+    link.download = 'campusgate-security-events.csv';
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-      {/* 1. Header & Controls */}
-      <div style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        flexWrap: 'wrap',
-        gap: '14px'
-      }}>
-        <div>
-          <h2 style={{ fontSize: '22px', fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>
-            Daily Vehicle Ingress & Egress Relay Audit
-          </h2>
-          <p style={{ fontSize: '13px', color: 'var(--text-secondary)', marginTop: '2px' }}>
-            Multi-camera tracking records: entry timestamps, entry gate relays, outbound departure logs, and dwell time.
-          </p>
-        </div>
-
-        <button
-          onClick={handleExportCSV}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            backgroundColor: 'var(--bg-card)',
-            color: 'var(--text-main)',
-            border: '1px solid var(--border-medium)',
-            padding: '9px 16px',
-            borderRadius: '9px',
-            fontSize: '12.5px',
-            fontWeight: 700,
-            cursor: 'pointer',
-            boxShadow: 'var(--shadow-card)'
-          }}
-        >
-          <Download size={15} />
-          <span>Export Daily Relay Log (.CSV)</span>
-        </button>
-      </div>
-
-      {/* 2. Filter Pills & Live Search Bar */}
+      {/* Header */}
       <div style={{
         display: 'flex',
         alignItems: 'center',
@@ -478,409 +102,294 @@ export default function EventsView() {
         flexWrap: 'wrap',
         gap: '12px'
       }}>
-        {/* Filter Pills */}
-        <div style={{
-          display: 'flex',
-          gap: '8px',
-          backgroundColor: 'var(--bg-card-subtle)',
-          padding: '4px',
-          borderRadius: '10px',
-          border: '1px solid var(--border-subtle)',
-          width: 'fit-content'
-        }}>
-          <button
-            onClick={() => setActiveFilter('ALL')}
-            style={{
-              padding: '6px 14px',
-              borderRadius: '8px',
-              fontSize: '12px',
-              fontWeight: 700,
-              backgroundColor: activeFilter === 'ALL' ? 'var(--accent-primary)' : 'transparent',
-              color: activeFilter === 'ALL' ? 'var(--accent-primary-text)' : 'var(--text-secondary)'
-            }}
-          >
-            All Journeys ({DAILY_VEHICLE_RELAYS.length})
-          </button>
-          <button
-            onClick={() => setActiveFilter('ON_CAMPUS')}
-            style={{
-              padding: '6px 14px',
-              borderRadius: '8px',
-              fontSize: '12px',
-              fontWeight: 700,
-              backgroundColor: activeFilter === 'ON_CAMPUS' ? 'var(--accent-primary)' : 'transparent',
-              color: activeFilter === 'ON_CAMPUS' ? 'var(--accent-primary-text)' : 'var(--text-secondary)'
-            }}
-          >
-            Inside Campus Now
-          </button>
-          <button
-            onClick={() => setActiveFilter('EXITED')}
-            style={{
-              padding: '6px 14px',
-              borderRadius: '8px',
-              fontSize: '12px',
-              fontWeight: 700,
-              backgroundColor: activeFilter === 'EXITED' ? 'var(--accent-primary)' : 'transparent',
-              color: activeFilter === 'EXITED' ? 'var(--accent-primary-text)' : 'var(--text-secondary)'
-            }}
-          >
-            Departed / Exited
-          </button>
-          <button
-            onClick={() => setActiveFilter('ALERTS')}
-            style={{
-              padding: '6px 14px',
-              borderRadius: '8px',
-              fontSize: '12px',
-              fontWeight: 700,
-              backgroundColor: activeFilter === 'ALERTS' ? 'var(--accent-primary)' : 'transparent',
-              color: activeFilter === 'ALERTS' ? 'var(--accent-primary-text)' : 'var(--text-secondary)'
-            }}
-          >
-            Overstay Alerts
-          </button>
+        <div>
+          <h2 style={{ fontSize: '22px', fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>
+            Security &amp; Entry Audit Log
+          </h2>
+          <p style={{ fontSize: '13px', color: 'var(--text-muted)', margin: '3px 0 0' }}>
+            Live gate detections, review queue, and authorization events from the backend
+          </p>
         </div>
 
-        {/* Search */}
-        <div style={{ position: 'relative', width: '300px' }}>
-          <Search size={15} style={{
-            position: 'absolute',
-            left: '12px',
-            top: '50%',
-            transform: 'translateY(-50%)',
-            color: 'var(--text-muted)'
-          }} />
+        <button
+          onClick={handleExportCSV}
+          disabled={filtered.length === 0}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '6px',
+            backgroundColor: 'var(--bg-card)',
+            color: 'var(--text-main)',
+            border: '1px solid var(--border-subtle)',
+            padding: '8px 14px',
+            borderRadius: '8px',
+            fontSize: '12px',
+            fontWeight: 600,
+            cursor: filtered.length === 0 ? 'not-allowed' : 'pointer',
+            opacity: filtered.length === 0 ? 0.6 : 1
+          }}
+        >
+          <Download size={14} />
+          <span>Export CSV</span>
+        </button>
+      </div>
+
+      {/* Filter & Search Bar */}
+      <div style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        flexWrap: 'wrap',
+        gap: '12px'
+      }}>
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+          {[
+            { id: 'ALL', label: `All (${records.length})` },
+            { id: 'REVIEW', label: `Review Required (${records.filter((r) => r.isReview).length})` },
+            { id: 'UNAUTHORIZED', label: `Flagged (${records.filter((r) => r.isUnauthorized).length})` },
+            { id: 'AUTHORIZED', label: `Authorized (${records.filter((r) => r.status === 'AUTHORIZED').length})` }
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              onClick={() => setActiveFilter(tab.id)}
+              style={{
+                padding: '7px 14px',
+                borderRadius: '8px',
+                border: '1px solid var(--border-subtle)',
+                fontSize: '12px',
+                fontWeight: 700,
+                cursor: 'pointer',
+                backgroundColor: activeFilter === tab.id ? 'var(--accent-primary)' : 'var(--bg-card)',
+                color: activeFilter === tab.id ? 'var(--accent-primary-text)' : 'var(--text-secondary)'
+              }}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        <div style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '8px',
+          backgroundColor: 'var(--bg-card)',
+          border: '1px solid var(--border-subtle)',
+          borderRadius: '8px',
+          padding: '6px 12px',
+          minWidth: '240px'
+        }}>
+          <Search size={14} color="var(--text-muted)" />
           <input
             type="text"
-            placeholder="Search plate number, person, roll no..."
+            placeholder="Search plate or camera..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             style={{
-              width: '100%',
-              height: '38px',
-              backgroundColor: 'var(--bg-card)',
-              border: '1px solid var(--border-subtle)',
-              borderRadius: '8px',
-              padding: '0 12px 0 36px',
+              border: 'none',
+              outline: 'none',
+              backgroundColor: 'transparent',
+              color: 'var(--text-main)',
               fontSize: '12px',
-              color: 'var(--text-main)'
+              width: '100%'
             }}
           />
         </div>
       </div>
 
-      {/* 3. Main 2-Column Structure: Table (Left) + Relay Path Dossier (Right) */}
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: '1.45fr 1fr',
-        gap: '20px'
-      }}>
-        {/* Left Column: Daily Ingress / Egress Relay Table */}
+      {/* Main Content */}
+      {filtered.length === 0 ? (
         <div style={{
           backgroundColor: 'var(--bg-card)',
-          borderRadius: '14px',
+          borderRadius: '16px',
           border: '1px solid var(--border-subtle)',
-          boxShadow: 'var(--shadow-card)',
-          overflow: 'hidden'
+          padding: '48px 24px',
+          textAlign: 'center'
         }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-            <thead>
-              <tr style={{
-                borderBottom: '1px solid var(--border-subtle)',
-                backgroundColor: 'var(--bg-card-subtle)'
-              }}>
-                <th style={{ padding: '14px 16px', fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>Vehicle Plate</th>
-                <th style={{ padding: '14px 16px', fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>Owner / Member</th>
-                <th style={{ padding: '14px 16px', fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>Entry Relay</th>
-                <th style={{ padding: '14px 16px', fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>Exit Relay</th>
-                <th style={{ padding: '14px 16px', fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>Status & Stay</th>
-                <th style={{ padding: '14px 16px', fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700, textAlign: 'right' }}>Relay</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((item) => {
-                const isSelected = selectedRecord?.id === item.id;
-                return (
-                  <tr
-                    key={item.id}
-                    onClick={() => setSelectedRecord(item)}
-                    style={{
-                      borderBottom: '1px solid var(--border-subtle)',
-                      fontSize: '12px',
-                      backgroundColor: isSelected ? 'var(--bg-card-hover)' : 'transparent',
-                      cursor: 'pointer',
-                      transition: 'background 0.15s ease'
-                    }}
-                  >
-                    {/* Plate */}
-                    <td style={{ padding: '12px 16px' }}>
-                      <span className="plate-number" style={{ fontSize: '12px' }}>
-                        {item.plate_number}
-                      </span>
-                    </td>
-
-                    {/* Owner / Member */}
-                    <td style={{ padding: '12px 16px' }}>
-                      <div style={{ fontWeight: 700, color: 'var(--text-main)', fontSize: '12.5px' }}>
-                        {item.owner_name}
-                      </div>
-                      <div style={{ color: 'var(--text-secondary)', fontSize: '11px' }}>
-                        {item.associated_person}
-                      </div>
-                    </td>
-
-                    {/* Entry Relay */}
-                    <td style={{ padding: '12px 16px' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px', color: 'var(--color-emerald)', fontWeight: 700 }}>
-                        <ArrowDownLeft size={13} />
-                        <span>{item.entry_time}</span>
-                      </div>
-                      <div style={{ fontSize: '10.5px', color: 'var(--text-muted)' }}>
-                        {item.entry_camera} ({item.entry_gate.split('-')[0]})
-                      </div>
-                    </td>
-
-                    {/* Exit Relay */}
-                    <td style={{ padding: '12px 16px' }}>
-                      {item.status === 'ON_CAMPUS' ? (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '4px', color: 'var(--text-main)', fontWeight: 700 }}>
-                          <span style={{ width: '7px', height: '7px', borderRadius: '50%', backgroundColor: 'var(--color-emerald)' }} />
-                          <span>Inside Campus</span>
-                        </div>
-                      ) : (
-                        <div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '4px', color: 'var(--text-main)', fontWeight: 700 }}>
-                            <ArrowUpRight size={13} />
-                            <span>{item.exit_time}</span>
-                          </div>
-                          <div style={{ fontSize: '10.5px', color: 'var(--text-muted)' }}>
-                            {item.exit_camera} ({item.exit_gate.split('-')[0]})
-                          </div>
-                        </div>
-                      )}
-                    </td>
-
-                    {/* Status & Stay */}
-                    <td style={{ padding: '12px 16px' }}>
-                      <span style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '5px',
-                        padding: '2px 8px',
-                        borderRadius: '99px',
-                        fontSize: '10px',
-                        fontWeight: 700,
-                        backgroundColor: item.status === 'ON_CAMPUS' ? 'var(--color-emerald-bg)' : item.status === 'OVERSTAY_ALERT' ? 'var(--color-crimson-bg)' : 'var(--bg-card-subtle)',
-                        color: item.status === 'ON_CAMPUS' ? 'var(--color-emerald)' : item.status === 'OVERSTAY_ALERT' ? 'var(--color-crimson)' : 'var(--text-main)',
-                        border: `1px solid ${item.status === 'ON_CAMPUS' ? 'var(--color-emerald-border)' : item.status === 'OVERSTAY_ALERT' ? 'var(--color-crimson-border)' : 'var(--border-subtle)'}`
-                      }}>
-                        {item.status === 'ON_CAMPUS' ? 'PARKED (INSIDE)' : item.status === 'OVERSTAY_ALERT' ? 'OVERSTAY FLAG' : 'EXITED'}
-                      </span>
-                      <div style={{ fontSize: '10.5px', color: 'var(--text-secondary)', marginTop: '3px', fontWeight: 600 }}>
-                        {item.dwell_time}
-                      </div>
-                    </td>
-
-                    {/* Action */}
-                    <td style={{ padding: '12px 16px', textAlign: 'right' }}>
-                      <span style={{ color: 'var(--text-main)', fontWeight: 700, fontSize: '11px' }}>
-                        View Relay →
-                      </span>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <ShieldAlert size={34} color="var(--text-muted)" style={{ margin: '0 auto 10px' }} />
+          <div style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-main)' }}>
+            No Security or Entry Events Found
+          </div>
+          <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '4px' }}>
+            Events appear here automatically as cameras detect vehicles or trigger reviews.
+          </div>
         </div>
-
-        {/* Right Column: Full Camera Relay Trajectory & Ingress/Egress Dossier */}
-        {selectedRecord && (
+      ) : (
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
+          gap: '18px',
+          alignItems: 'start'
+        }}>
+          {/* Events Table */}
           <div style={{
+            gridColumn: 'span 2',
             backgroundColor: 'var(--bg-card)',
-            borderRadius: '14px',
+            borderRadius: '16px',
             border: '1px solid var(--border-subtle)',
-            boxShadow: 'var(--shadow-card)',
-            padding: '22px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '16px'
+            overflow: 'hidden'
           }}>
-            {/* Dossier Header */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <div>
-                <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                  Transit Trajectory Dossier
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '4px' }}>
-                  <span className="plate-number" style={{ fontSize: '15px' }}>
-                    {selectedRecord.plate_number}
-                  </span>
-                  <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-main)' }}>
-                    {selectedRecord.vehicle_type}
-                  </span>
-                </div>
-              </div>
+            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '13px' }}>
+              <thead>
+                <tr style={{ backgroundColor: 'var(--bg-card-subtle)', borderBottom: '1px solid var(--border-subtle)', color: 'var(--text-secondary)', fontSize: '11px', textTransform: 'uppercase' }}>
+                  <th style={{ padding: '12px 16px' }}>Plate</th>
+                  <th style={{ padding: '12px 16px' }}>Camera</th>
+                  <th style={{ padding: '12px 16px' }}>Status</th>
+                  <th style={{ padding: '12px 16px' }}>Timestamp</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((rec) => {
+                  const isSelected = rec.id === selectedId;
+                  const badgeColor = rec.status === 'AUTHORIZED'
+                    ? '#10b981'
+                    : (rec.isReview ? '#f59e0b' : '#ef4444');
+                  return (
+                    <tr
+                      key={rec.id}
+                      onClick={() => setSelectedId(rec.id)}
+                      style={{
+                        borderBottom: '1px solid var(--border-subtle)',
+                        cursor: 'pointer',
+                        backgroundColor: isSelected ? 'var(--bg-card-subtle)' : 'transparent'
+                      }}
+                    >
+                      <td style={{ padding: '12px 16px', fontFamily: 'monospace', fontWeight: 700, color: 'var(--text-main)' }}>
+                        {rec.plate_number}
+                      </td>
+                      <td style={{ padding: '12px 16px', color: 'var(--text-secondary)' }}>
+                        {rec.camera_name}
+                      </td>
+                      <td style={{ padding: '12px 16px' }}>
+                        <span style={{
+                          padding: '3px 8px',
+                          borderRadius: '6px',
+                          fontSize: '11px',
+                          fontWeight: 700,
+                          backgroundColor: `${badgeColor}20`,
+                          color: badgeColor
+                        }}>
+                          {rec.status}
+                        </span>
+                      </td>
+                      <td style={{ padding: '12px 16px', color: 'var(--text-muted)', fontSize: '12px' }}>
+                        {rec.timestamp}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
 
-              <span style={{
-                padding: '3px 9px',
-                borderRadius: '99px',
-                fontSize: '11px',
-                fontWeight: 700,
-                backgroundColor: selectedRecord.status === 'ON_CAMPUS' ? 'var(--color-emerald-bg)' : 'var(--bg-card-subtle)',
-                color: selectedRecord.status === 'ON_CAMPUS' ? 'var(--color-emerald)' : 'var(--text-main)',
-                border: '1px solid var(--border-subtle)'
-              }}>
-                {selectedRecord.status === 'ON_CAMPUS' ? 'Active Inside' : 'Completed Trip'}
-              </span>
-            </div>
-
-            {/* Ingress & Egress Relay Cards Pair */}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-              {/* Ingress Card */}
-              <div style={{
-                backgroundColor: 'var(--bg-card-subtle)',
-                padding: '12px',
-                borderRadius: '10px',
-                border: '1px solid var(--border-subtle)'
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '11px', fontWeight: 700, color: 'var(--color-emerald)' }}>
-                  <ArrowDownLeft size={14} />
-                  <span>ENTRY (INGRESS)</span>
-                </div>
-                <div style={{ fontSize: '15px', fontWeight: 800, color: 'var(--text-main)', marginTop: '4px' }}>
-                  {selectedRecord.entry_time}
-                </div>
-                <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-secondary)', marginTop: '2px' }}>
-                  {selectedRecord.entry_gate}
-                </div>
-                <div style={{ fontSize: '10px', color: 'var(--text-muted)', marginTop: '2px', fontFamily: 'var(--font-mono)' }}>
-                  Camera: {selectedRecord.entry_camera}
-                </div>
-              </div>
-
-              {/* Egress Card */}
-              <div style={{
-                backgroundColor: 'var(--bg-card-subtle)',
-                padding: '12px',
-                borderRadius: '10px',
-                border: '1px solid var(--border-subtle)'
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '11px', fontWeight: 700, color: 'var(--text-main)' }}>
-                  <ArrowUpRight size={14} />
-                  <span>EXIT (EGRESS)</span>
-                </div>
-                <div style={{ fontSize: '15px', fontWeight: 800, color: 'var(--text-main)', marginTop: '4px' }}>
-                  {selectedRecord.exit_time}
-                </div>
-                <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-secondary)', marginTop: '2px' }}>
-                  {selectedRecord.exit_gate}
-                </div>
-                <div style={{ fontSize: '10px', color: 'var(--text-muted)', marginTop: '2px', fontFamily: 'var(--font-mono)' }}>
-                  Camera: {selectedRecord.exit_camera}
-                </div>
-              </div>
-            </div>
-
-            {/* Dwell Stay & Summary Strip */}
+          {/* Right Panel: Selected Event Details */}
+          {selectedRecord && (
             <div style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              padding: '10px 14px',
-              backgroundColor: 'var(--bg-card-subtle)',
-              borderRadius: '8px',
+              backgroundColor: 'var(--bg-card)',
+              borderRadius: '16px',
               border: '1px solid var(--border-subtle)',
-              fontSize: '12px'
+              padding: '20px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '14px'
             }}>
-              <div>
-                <span style={{ color: 'var(--text-muted)' }}>Registered Member: </span>
-                <span style={{ fontWeight: 700, color: 'var(--text-main)' }}>{selectedRecord.associated_person}</span>
-              </div>
-              <div>
-                <span style={{ color: 'var(--text-muted)' }}>Total Stay: </span>
-                <span style={{ fontWeight: 800, color: 'var(--text-main)' }}>{selectedRecord.dwell_time}</span>
-              </div>
-            </div>
-
-            {/* Step-by-Step Camera Relay Trajectory Path */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              <div style={{ fontSize: '12px', fontWeight: 800, color: 'var(--text-main)', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
-                Multi-Camera Relay Checkpoints Path:
+              <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+                Event Details
               </div>
 
               <div style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '8px',
-                position: 'relative'
+                padding: '10px 14px',
+                borderRadius: '10px',
+                backgroundColor: 'var(--bg-card-subtle)',
+                border: '1px solid var(--border-subtle)',
+                fontFamily: 'monospace',
+                fontSize: '20px',
+                fontWeight: 800,
+                color: 'var(--text-main)'
               }}>
-                {selectedRecord.relay_path.map((node, index) => (
-                  <div
-                    key={index}
+                {selectedRecord.plate_number}
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '12px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                    <Camera size={13} /> Camera
+                  </span>
+                  <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>{selectedRecord.camera_name}</span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                    <Clock size={13} /> Observed
+                  </span>
+                  <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>{selectedRecord.timestamp}</span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ color: 'var(--text-secondary)' }}>Identity State</span>
+                  <span style={{ fontWeight: 600, color: 'var(--text-main)', fontFamily: 'monospace' }}>{selectedRecord.identity_status}</span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ color: 'var(--text-secondary)' }}>Confidence</span>
+                  <span style={{ fontWeight: 600, color: 'var(--text-main)', fontFamily: 'monospace' }}>{selectedRecord.confidence}</span>
+                </div>
+              </div>
+
+              <div style={{
+                padding: '10px 12px',
+                borderRadius: '8px',
+                backgroundColor: 'var(--bg-card-subtle)',
+                fontSize: '12px',
+                color: 'var(--text-secondary)'
+              }}>
+                {selectedRecord.reason}
+              </div>
+
+              {onResolveEvent && (selectedRecord.isReview || selectedRecord.isUnauthorized) && (
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginTop: '4px' }}>
+                  <button
+                    onClick={() => onResolveEvent(selectedRecord.id, 'ALLOW')}
                     style={{
-                      display: 'flex',
-                      gap: '12px',
-                      padding: '10px 12px',
-                      backgroundColor: 'var(--bg-card-subtle)',
+                      padding: '9px 12px',
                       borderRadius: '8px',
-                      border: '1px solid var(--border-subtle)',
-                      position: 'relative'
-                    }}
-                  >
-                    {/* Node step badge */}
-                    <div style={{
-                      width: '24px',
-                      height: '24px',
-                      borderRadius: '50%',
-                      backgroundColor: node.type === 'INGRESS' ? 'var(--color-emerald-bg)' : node.type === 'EGRESS' ? 'var(--accent-primary)' : 'var(--bg-card)',
-                      color: node.type === 'INGRESS' ? 'var(--color-emerald)' : node.type === 'EGRESS' ? 'var(--accent-primary-text)' : 'var(--text-main)',
-                      border: '1px solid var(--border-subtle)',
+                      border: 'none',
+                      backgroundColor: '#10b981',
+                      color: '#fff',
+                      fontSize: '12px',
+                      fontWeight: 700,
+                      cursor: 'pointer',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      fontSize: '11px',
-                      fontWeight: 800,
-                      flexShrink: 0
-                    }}>
-                      {node.step}
-                    </div>
-
-                    {/* Node Content */}
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                        <span style={{ fontWeight: 700, color: 'var(--text-main)', fontSize: '12.5px' }}>
-                          {node.camera_name}
-                        </span>
-                        <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--text-secondary)' }}>
-                          {node.time}
-                        </span>
-                      </div>
-                      <div style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--text-secondary)', marginTop: '2px' }}>
-                        {node.action} • <span style={{ fontFamily: 'var(--font-mono)' }}>{node.camera_id}</span>
-                      </div>
-                      <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
-                        {node.note}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
+                      gap: '5px'
+                    }}
+                  >
+                    <CheckCircle2 size={14} />
+                    <span>Approve</span>
+                  </button>
+                  <button
+                    onClick={() => onResolveEvent(selectedRecord.id, 'BLOCK')}
+                    style={{
+                      padding: '9px 12px',
+                      borderRadius: '8px',
+                      border: '1px solid rgba(239, 68, 68, 0.3)',
+                      backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                      color: '#ef4444',
+                      fontSize: '12px',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '5px'
+                    }}
+                  >
+                    <XCircle size={14} />
+                    <span>Reject</span>
+                  </button>
+                </div>
+              )}
             </div>
-
-            {/* Relay Path String */}
-            <div style={{
-              fontSize: '11px',
-              color: 'var(--text-muted)',
-              borderTop: '1px solid var(--border-subtle)',
-              paddingTop: '10px'
-            }}>
-              <strong>Full Relay Chain:</strong> {selectedRecord.relay_summary}
-            </div>
-          </div>
-        )}
-      </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
