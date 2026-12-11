@@ -8,7 +8,7 @@ import {
   RefreshCw,
   UserCheck
 } from 'lucide-react';
-import { API_BASE, initGoogleIdentityButton } from '../services/api';
+import { API_BASE, initGoogleIdentityButton, setStoredAuth } from '../services/api';
 
 export default function AuthModal({
   isOpen,
@@ -97,6 +97,7 @@ export default function AuthModal({
       const cType = res.headers.get('content-type') || '';
       if (res.ok && cType.includes('application/json')) {
         const data = await res.json();
+        setStoredAuth(data.access_token, data.user);
         onLoginSuccess(data.user);
         onClose();
       } else {
@@ -144,6 +145,7 @@ export default function AuthModal({
               });
               if (res.ok) {
                 const data = await res.json();
+                setStoredAuth(data.access_token, data.user);
                 onLoginSuccess(data.user);
                 onClose();
               } else {

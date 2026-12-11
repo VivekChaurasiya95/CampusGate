@@ -49,12 +49,20 @@ export default function App() {
 
   const handleSignOut = () => {
     clearStoredAuth();
+    localStorage.removeItem('campusgate_active_tab');
     setCurrentUser(null);
+    setActiveTab('home');
     showToast('Signed out of CampusGate', 'info');
   };
 
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState('home');
+  const [activeTab, setActiveTabState] = useState(() => {
+    return localStorage.getItem('campusgate_active_tab') || 'home';
+  });
+  const setActiveTab = (tab) => {
+    localStorage.setItem('campusgate_active_tab', tab);
+    setActiveTabState(tab);
+  };
   const [selectedVehicle, setSelectedVehicle] = useState(null);
   const [isAddCameraModalOpen, setIsAddCameraModalOpen] = useState(false);
   const [wsStatus, setWsStatus] = useState('DISCONNECTED');
@@ -83,24 +91,25 @@ export default function App() {
 
   // Switch persona or login
   const handleLoginSuccess = (user) => {
+    setStoredAuth(null, user);
     setCurrentUser(user);
     showToast(`Welcome back, ${user.name}! Signed in as ${user.role.toUpperCase()}`, 'success');
     setActiveTab('home'); // First page after login is always the customized Home page!
   };
 
-  // Core Datasets
+  // Core Datasets (live from backend, zero hardcoded mock defaults)
   const [stats, setStats] = useState({
-    totalToday: 142,
-    verifiedToday: 128,
-    unknownToday: 14,
-    activeAlerts: 4,
-    totalRegistered: 256
+    totalToday: 0,
+    verifiedToday: 0,
+    unknownToday: 0,
+    activeAlerts: 0,
+    totalRegistered: 0
   });
 
   const [cameras, setCameras] = useState([]);
-  const [recentEntries, setRecentEntries] = useState(MOCK_RECENT_ENTRIES);
-  const [registeredVehicles, setRegisteredVehicles] = useState(MOCK_REGISTERED_VEHICLES);
-  const [securityEvents, setSecurityEvents] = useState(MOCK_SECURITY_EVENTS);
+  const [recentEntries, setRecentEntries] = useState([]);
+  const [registeredVehicles, setRegisteredVehicles] = useState([]);
+  const [securityEvents, setSecurityEvents] = useState([]);
   const [settingsInitialView, setSettingsInitialView] = useState('overview');
 
   // Check URL query parameters or pathname for direct navigation or OAuth callbacks
@@ -152,34 +161,44 @@ export default function App() {
         if (summary) {
           setStats(prev => ({
             ...prev,
-            totalToday: summary.total_entries > 0 ? summary.total_entries : prev.totalToday,
-            verifiedToday: summary.authorized_count > 0 ? summary.authorized_count : prev.verifiedToday,
-            unknownToday: (summary.unauthorized_count + summary.review_required_count) > 0 ? (summary.unauthorized_count + summary.review_required_count) : prev.unknownToday,
-            activeAlerts: (summary.review_required_count + summary.unresolved_count) > 0 ? (summary.review_required_count + summary.unresolved_count) : prev.activeAlerts
+            totalToday: summary.total_entries || 0,
+            verifiedToday: summary.authorized_count || 0,
+            unknownToday: (summary.unauthorized_count || 0) + (summary.review_required_count || 0),
+            activeAlerts: (summary.review_required_count || 0) + (summary.unresolved_count || 0)
           }));
         }
       } catch (e) {
         console.warn('Error loading summary:', e);
       }
 
-      // 2. Fetch live cameras
+      // 2. Fetch live cameras (no fallback to fake mock cameras)
       const cams = await getCameras();
-      if (cams && cams.length > 0) {
-        setCameras(cams);
-      } else {
-        setCameras(MOCK_CAMERAS);
+      setCameras(Array.isArray(cams) ? cams : []);
+
+      // 3. Fetch recent entry audit trail & derive flagged security events
+      const entries = await getEntries(50);
+      setRecentEntries(Array.isArray(entries) ? entries : []);
+      if (Array.isArray(entries)) {
+        const flagged = entries
+          .filter(e => e.entry_status !== 'AUTHORIZED' || e.identity_status === 'REVIEW_REQUIRED')
+          .map(e => ({
+            id: e.id,
+            time: new Date(e.first_seen_at || Date.now()).toLocaleTimeString(),
+            vehicle_no: e.plate_number || 'UNKNOWN',
+            type: e.identity_status === 'REVIEW_REQUIRED' ? 'Review Required' : 'Unlisted',
+            camera: e.camera_name || 'Gate Camera',
+            status: 'Open',
+            severity: e.entry_status === 'NOT_MATCHED' ? 'high' : 'medium',
+            action_taken: e.review_reason || 'Pending Operator Audit',
+            image_url: e.image_url
+          }));
+        setSecurityEvents(flagged);
       }
 
-      // 3. Fetch recent entry audit trail (only hits backend when authenticated)
-      const entries = await getEntries(30);
-      if (entries && entries.length > 0) setRecentEntries(entries);
-
-      // 4. Fetch authorized vehicles roster (only hits backend when authenticated)
+      // 4. Fetch authorized vehicles roster
       const auth = await getAuthorizedVehicles();
-      if (auth && auth.length > 0) {
-        setRegisteredVehicles(auth);
-        setStats(prev => ({ ...prev, totalRegistered: auth.length }));
-      }
+      setRegisteredVehicles(Array.isArray(auth) ? auth : []);
+      setStats(prev => ({ ...prev, totalRegistered: Array.isArray(auth) ? auth.length : 0 }));
     }
     loadData();
   }, [currentUser?.email]);
@@ -498,9 +517,13 @@ export default function App() {
                   cameras={cameras}
                   onAddCameraClick={() => setIsAddCameraModalOpen(true)}
                   onDeleteCamera={async (id) => {
-                    setCameras(prev => prev.filter(c => c.id !== id));
-                    await deleteCamera(id);
-                    showToast('Camera node removed from database', 'info');
+                    try {
+                      await deleteCamera(id);
+                      setCameras(prev => prev.filter(c => c.id !== id));
+                      showToast('Camera node permanently removed', 'info');
+                    } catch (err) {
+                      showToast(err.message || 'Failed to delete camera from backend', 'alert');
+                    }
                   }}
                   onLoadDemoCameras={() => {
                     setCameras(MOCK_CAMERAS);
@@ -516,9 +539,13 @@ export default function App() {
                   cameras={cameras}
                   onAddCameraClick={() => setIsAddCameraModalOpen(true)}
                   onDeleteCamera={async (id) => {
-                    setCameras(prev => prev.filter(c => c.id !== id));
-                    await deleteCamera(id);
-                    showToast('Camera node removed from database', 'info');
+                    try {
+                      await deleteCamera(id);
+                      setCameras(prev => prev.filter(c => c.id !== id));
+                      showToast('Camera node permanently removed', 'info');
+                    } catch (err) {
+                      showToast(err.message || 'Failed to delete camera from backend', 'alert');
+                    }
                   }}
                   onLoadDemoCameras={() => {
                     setCameras(MOCK_CAMERAS);

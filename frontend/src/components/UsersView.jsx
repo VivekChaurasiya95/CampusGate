@@ -1,13 +1,22 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Plus, Users, Search, Car, Bike, Shield, GraduationCap, Briefcase, Eye, Phone, Mail, Award } from 'lucide-react';
-import { MOCK_ALL_USERS } from '../services/api';
+import { getUsersRoster } from '../services/api';
 
 export default function UsersView() {
   const [filter, setFilter] = useState('ALL'); // 'ALL', 'STUDENT', 'FACULTY', 'GUARD', 'ADMIN'
   const [search, setSearch] = useState('');
   const [selectedUser, setSelectedUser] = useState(null);
+  const [usersList, setUsersList] = useState([]);
 
-  const filtered = MOCK_ALL_USERS.filter(u => {
+  useEffect(() => {
+    getUsersRoster()
+      .then((data) => {
+        if (Array.isArray(data)) setUsersList(data);
+      })
+      .catch((err) => console.warn('Failed to fetch users:', err.message));
+  }, []);
+
+  const filtered = usersList.filter(u => {
     const matchesFilter =
       filter === 'ALL' ||
       (filter === 'STUDENT' && u.userType === 'STUDENT') ||
@@ -17,18 +26,18 @@ export default function UsersView() {
 
     const query = search.toLowerCase();
     const matchesSearch =
-      u.name.toLowerCase().includes(query) ||
-      u.department.toLowerCase().includes(query) ||
+      (u.name || '').toLowerCase().includes(query) ||
+      (u.department || '').toLowerCase().includes(query) ||
       (u.rollNumber && u.rollNumber.toLowerCase().includes(query)) ||
       (u.vehicles && u.vehicles.some(v => v.toLowerCase().includes(query)));
 
     return matchesFilter && matchesSearch;
   });
 
-  const studentCount = MOCK_ALL_USERS.filter(u => u.userType === 'STUDENT').length;
-  const facultyCount = MOCK_ALL_USERS.filter(u => u.userType === 'FACULTY' || u.userType === 'STAFF').length;
-  const guardCount = MOCK_ALL_USERS.filter(u => u.userType === 'GUARD').length;
-  const adminCount = MOCK_ALL_USERS.filter(u => u.userType === 'ADMIN').length;
+  const studentCount = usersList.filter(u => u.userType === 'STUDENT').length;
+  const facultyCount = usersList.filter(u => u.userType === 'FACULTY' || u.userType === 'STAFF').length;
+  const guardCount = usersList.filter(u => u.userType === 'GUARD').length;
+  const adminCount = usersList.filter(u => u.userType === 'ADMIN').length;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '22px' }}>
@@ -90,7 +99,7 @@ export default function UsersView() {
               color: filter === 'ALL' ? '#38bdf8' : '#94a3b8'
             }}
           >
-            All Users ({MOCK_ALL_USERS.length})
+            All Users ({usersList.length})
           </button>
           <button
             onClick={() => setFilter('STUDENT')}

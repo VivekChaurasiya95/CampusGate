@@ -7,8 +7,8 @@ import os
 import urllib.parse
 import calendar
 from datetime import datetime, timedelta
-from typing import Dict, Any, Optional
-from fastapi import APIRouter, HTTPException, Depends, Request, Response, Query
+from typing import Dict, Any, Optional, List
+from fastapi import APIRouter, HTTPException, Depends, Request, Response, Query, status
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from backend.core.database import get_db
 from backend.models.authorized import AuthorizedVehicle
 from backend.models.entry import VehicleEntryEvent
+from backend.models.user import User
 from backend.core.auth import (
     verify_google_id_token,
     exchange_google_code_for_tokens,
@@ -389,6 +390,47 @@ def get_me(current_user: Dict[str, Any] = Depends(get_current_user)):
         "user": current_user,
         "permissions": permissions
     }
+
+
+@router.get("/users", summary="List Registered Campus Users & Vehicle Roster")
+def list_registered_users(
+    current_user: Dict[str, Any] = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """Returns registered users from the database along with their linked vehicle plates."""
+    role = (current_user.get("role") or "").lower()
+    if role not in ["admin", "guard"] and not current_user.get("is_superadmin"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only administrators or guards can list registered users."
+        )
+
+    users = db.query(User).order_by(User.created_at.desc()).all()
+    vehicles = db.query(AuthorizedVehicle).all()
+    vehicles_by_owner: Dict[str, List[str]] = {}
+    for v in vehicles:
+        owner_key = (v.owner_name or "").strip().lower()
+        if owner_key:
+            vehicles_by_owner.setdefault(owner_key, []).append(v.registration_number)
+
+    result = []
+    for u in users:
+        role_upper = (u.role or "user").upper()
+        user_type = "ADMIN" if (u.is_superadmin or role_upper == "ADMIN") else ("GUARD" if role_upper == "GUARD" else "STUDENT")
+        linked_plates = vehicles_by_owner.get((u.name or "").strip().lower(), [])
+        result.append({
+            "id": u.id,
+            "name": u.name,
+            "email": u.email,
+            "role": "Admin" if user_type == "ADMIN" else ("Guard" if user_type == "GUARD" else "Student"),
+            "userType": user_type,
+            "department": u.department or "Campus Member",
+            "avatar": u.avatar_url,
+            "is_superadmin": bool(u.is_superadmin),
+            "vehicles": linked_plates,
+            "rollNumber": f"GID-{u.google_id[-6:]}" if u.google_id else u.id.upper(),
+        })
+    return result
 
 
 @router.get("/me/stats", summary="Get Current User Monthly Gate Ingress Statistics & Registered Vehicles")

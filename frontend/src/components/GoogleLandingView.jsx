@@ -30,7 +30,7 @@ import {
   Compass,
   Info
 } from 'lucide-react';
-import { loginWithOAuth, checkPlateAuthorization, initGoogleIdentityButton, API_BASE } from '../services/api';
+import { loginWithOAuth, checkPlateAuthorization, initGoogleIdentityButton, setStoredAuth, API_BASE } from '../services/api';
 
 export default function GoogleLandingView({ currentUser, onLoginSuccess, onOpenApplyPass, onNavigateTab }) {
   const [isLoading, setIsLoading] = useState(false);
@@ -115,6 +115,7 @@ export default function GoogleLandingView({ currentUser, onLoginSuccess, onOpenA
       const cType = res.headers.get('content-type') || '';
       if (res.ok && cType.includes('application/json')) {
         const data = await res.json();
+        setStoredAuth(data.access_token, data.user);
         onLoginSuccess(data.user);
       } else if (res.ok) {
         handleDemoLogin('user');
@@ -164,6 +165,7 @@ export default function GoogleLandingView({ currentUser, onLoginSuccess, onOpenA
               const cType = res.headers.get('content-type') || '';
               if (res.ok && cType.includes('application/json')) {
                 const data = await res.json();
+                setStoredAuth(data.access_token, data.user);
                 onLoginSuccess(data.user);
               } else {
                 handleDemoLogin('user');

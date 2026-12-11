@@ -1,13 +1,15 @@
 from typing import List, Optional, Dict, Any
-from datetime import datetime
+from datetime import datetime, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 
 from backend.core.database import get_db
-from backend.core.auth import get_current_user
+from backend.core.auth import get_current_user, get_optional_current_user
 from backend.models.entry import VehicleEntryEvent, HandoffEvent
 from backend.models.authorized import AuthorizedVehicle
+from backend.models.camera import Camera, CameraTopology
+from backend.models.observation import PlateReading
 from backend.schemas.entry import EntryEventResponse, ReviewResolvePayload, AuditSummaryResponse
 from backend.reconciliation.engine import ReconciliationEngine
 from backend.vision.ocr_reader import IndianPlateNormalizer
@@ -141,6 +143,183 @@ def resolve_review_case(
     db.refresh(entry)
     cache.delete("cache:audit_summary")
     return entry
+
+
+@router.get("/analytics")
+def get_flow_analytics(
+    time_range: str = Query("TODAY", alias="range"),
+    db: Session = Depends(get_db),
+    current_user: Optional[Dict[str, Any]] = Depends(get_optional_current_user),
+):
+    """
+    Returns live Campus Flow Analytics computed from database records for the
+    requested time range (TODAY, LAST 7 DAYS, MONTHLY).
+    """
+    now = datetime.utcnow()
+    norm_range = (time_range or "TODAY").upper()
+    if norm_range == "LAST 7 DAYS":
+        since = now - timedelta(days=7)
+    elif norm_range == "MONTHLY":
+        since = now - timedelta(days=30)
+    else:
+        norm_range = "TODAY"
+        since = now.replace(hour=0, minute=0, second=0, microsecond=0)
+
+    entries = (
+        db.query(VehicleEntryEvent)
+        .filter(VehicleEntryEvent.first_observed_at >= since)
+        .order_by(VehicleEntryEvent.first_observed_at.asc())
+        .all()
+    )
+
+    total_entries = len(entries)
+    authorized_count = sum(1 for e in entries if e.authorization_state == "AUTHORIZED")
+    unauthorized_count = sum(1 for e in entries if e.authorization_state == "NOT_MATCHED")
+    review_count = sum(1 for e in entries if e.identity_status == "REVIEW_REQUIRED")
+    handoff_pending_count = sum(1 for e in entries if e.identity_status == "HANDOFF_PENDING")
+    handoff_resolved_count = sum(1 for e in entries if e.resolution_method == "CROSS_CAMERA_HANDOFF")
+    auto_resolved_count = sum(
+        1 for e in entries
+        if e.identity_status in ("IDENTIFIED", "ASSOCIATED")
+    )
+
+    # Build flow buckets
+    buckets: Dict[str, Dict[str, int]] = {}
+    if norm_range == "TODAY":
+        for h in range(6, 22):
+            buckets[f"{h:02d}:00"] = {"ingress": 0, "egress": 0}
+        for e in entries:
+            key = f"{e.first_observed_at.hour:02d}:00"
+            if key not in buckets:
+                buckets[key] = {"ingress": 0, "egress": 0}
+            buckets[key]["ingress"] += 1
+            if e.entry_confirmed_at and e.entry_confirmed_at != e.first_observed_at:
+                buckets[key]["egress"] += 1
+    elif norm_range == "LAST 7 DAYS":
+        for offset in range(6, -1, -1):
+            d = (now - timedelta(days=offset)).strftime("%a %d")
+            buckets[d] = {"ingress": 0, "egress": 0}
+        for e in entries:
+            key = e.first_observed_at.strftime("%a %d")
+            if key in buckets:
+                buckets[key]["ingress"] += 1
+                if e.entry_confirmed_at:
+                    buckets[key]["egress"] += 1
+    else:
+        for wk in range(1, 5):
+            buckets[f"Week {wk}"] = {"ingress": 0, "egress": 0}
+        for e in entries:
+            days_ago = max(0, (now - e.first_observed_at).days)
+            wk_idx = min(4, max(1, 4 - (days_ago // 8)))
+            key = f"Week {wk_idx}"
+            buckets[key]["ingress"] += 1
+            if e.entry_confirmed_at:
+                buckets[key]["egress"] += 1
+
+    flow_series = [
+        {
+            "bucket": k,
+            "ingress": v["ingress"],
+            "egress": v["egress"],
+            "net": v["ingress"] - v["egress"],
+        }
+        for k, v in buckets.items()
+    ]
+
+    # Peak window
+    peak_bucket = max(flow_series, key=lambda x: x["ingress"], default={"bucket": "--", "ingress": 0})
+    peak_window = peak_bucket["bucket"] if peak_bucket["ingress"] > 0 else "No Traffic"
+    peak_detail = (
+        f"{peak_bucket['ingress']} vehicles in window"
+        if peak_bucket["ingress"] > 0
+        else "Waiting for vehicle ingress events"
+    )
+
+    # Vehicle categories from AuthorizedVehicle registry
+    cat_rows = (
+        db.query(AuthorizedVehicle.vehicle_type, func.count(AuthorizedVehicle.id))
+        .group_by(AuthorizedVehicle.vehicle_type)
+        .all()
+    )
+    cat_palette = ["#3b82f6", "#10b981", "#f59e0b", "#8b5cf6", "#ec4899"]
+    categories = [
+        {
+            "name": (vtype or "Other").title(),
+            "value": int(cnt),
+            "color": cat_palette[i % len(cat_palette)],
+        }
+        for i, (vtype, cnt) in enumerate(cat_rows)
+    ]
+
+    # Corridors from CameraTopology + matched HandoffEvents
+    topologies = db.query(CameraTopology).all()
+    matched_handoffs = db.query(HandoffEvent).filter(HandoffEvent.status == "MATCHED").all()
+    corridors = []
+    for t in topologies:
+        expected = round((t.expected_travel_time_min + t.expected_travel_time_max) / 2.0, 1)
+        matching_h = [
+            h for h in matched_handoffs
+            if h.source_camera_id == t.source_camera_id and h.matched_camera_id == t.destination_camera_id
+        ]
+        if matching_h:
+            actual = round(
+                sum((h.window_end - h.window_start).total_seconds() * 0.5 for h in matching_h) / len(matching_h),
+                1,
+            )
+        else:
+            actual = expected
+        corridors.append({
+            "corridor": f"{t.source_camera_id} -> {t.destination_camera_id}",
+            "expectedSec": expected,
+            "actualSec": actual,
+        })
+
+    # Gate utilization from cameras + entries
+    cameras = db.query(Camera).all()
+    cam_counts: Dict[str, int] = {}
+    for e in entries:
+        cam_counts[e.primary_camera_id] = cam_counts.get(e.primary_camera_id, 0) + 1
+
+    gate_palette = ["#3b82f6", "#10b981", "#f59e0b", "#8b5cf6"]
+    gates = []
+    for i, cam in enumerate(cameras):
+        cnt = cam_counts.get(cam.id, 0)
+        share = round((cnt / total_entries) * 100) if total_entries > 0 else 0
+        gates.append({
+            "id": cam.id,
+            "name": cam.name,
+            "count": cnt,
+            "share": share,
+            "color": gate_palette[i % len(gate_palette)],
+        })
+
+    # Mean OCR confidence
+    avg_conf_val = db.query(func.avg(PlateReading.confidence)).scalar()
+    mean_ocr_conf = round(float(avg_conf_val) * 100, 1) if avg_conf_val else 0.0
+
+    avg_transit = (
+        round(sum(c["actualSec"] for c in corridors) / len(corridors), 1)
+        if corridors else 0.0
+    )
+
+    return {
+        "range": norm_range,
+        "total_movements": total_entries,
+        "authorized_count": authorized_count,
+        "unauthorized_count": unauthorized_count,
+        "review_required_count": review_count,
+        "handoff_pending_count": handoff_pending_count,
+        "auto_resolved_pct": round((auto_resolved_count / total_entries) * 100, 1) if total_entries > 0 else 0.0,
+        "handoff_pct": round((handoff_resolved_count / total_entries) * 100, 1) if total_entries > 0 else 0.0,
+        "mean_ocr_confidence_pct": mean_ocr_conf,
+        "avg_transit_sec": avg_transit,
+        "peak_window": peak_window,
+        "peak_detail": peak_detail,
+        "flow_series": flow_series,
+        "categories": categories,
+        "corridors": corridors,
+        "gates": gates,
+    }
 
 
 @router.post("/handoffs/expire")

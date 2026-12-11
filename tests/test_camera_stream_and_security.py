@@ -14,10 +14,13 @@ from backend.api.cameras import (
     _require_operator_role,
     test_camera_connection as probe_connection_endpoint,
     create_camera,
+    delete_camera,
+    cleanup_preexisting_test_cameras,
     get_cameras_telemetry,
     ping_camera_node,
     CameraConnectionTestPayload,
 )
+from backend.api.entries import get_flow_analytics
 from backend.schemas.camera import CameraCreate
 from backend.api.vision import get_plate_crop
 from backend.core.config import settings
@@ -226,5 +229,57 @@ def test_camera_telemetry_and_ping():
         if existing:
             db.delete(existing)
             db.commit()
+        db.close()
+
+
+def test_cleanup_preexisting_preserves_manual_and_delete_persists():
+    """Pre-existing seed cameras are removed, manual cameras are preserved, and delete removes from DB."""
+    from backend.core.database import SessionLocal
+    from backend.models.camera import Camera
+
+    db = SessionLocal()
+    seed_id = "CAM-GATE-01"
+    manual_id = "CAM-MANUAL-USER-01"
+    try:
+        for cid in (seed_id, manual_id):
+            row = db.query(Camera).filter(Camera.id == cid).first()
+            if row:
+                db.delete(row)
+        db.commit()
+
+        db.add(Camera(id=seed_id, name="Seeded Gate", stream_url="rtsp://192.168.1.101/live", physical_role="ENTRY"))
+        db.add(Camera(id=manual_id, name="Manual Public Gate", stream_url="rtsp://rtsp.stream/pattern", physical_role="ENTRY"))
+        db.commit()
+
+        removed = cleanup_preexisting_test_cameras(db)
+        assert removed >= 1
+        assert db.query(Camera).filter(Camera.id == seed_id).first() is None
+        assert db.query(Camera).filter(Camera.id == manual_id).first() is not None
+
+        del_res = delete_camera(manual_id, db=db, current_user=None)
+        assert del_res["status"] == "deleted"
+        assert db.query(Camera).filter(Camera.id == manual_id).first() is None
+    finally:
+        for cid in (seed_id, manual_id):
+            row = db.query(Camera).filter(Camera.id == cid).first()
+            if row:
+                db.delete(row)
+        db.commit()
+        db.close()
+
+
+def test_flow_analytics_endpoint():
+    """Verify /api/entries/analytics returns structured live analytics."""
+    from backend.core.database import SessionLocal
+
+    db = SessionLocal()
+    try:
+        res = get_flow_analytics(time_range="TODAY", db=db, current_user=None)
+        assert res["range"] == "TODAY"
+        assert "flow_series" in res
+        assert "categories" in res
+        assert "corridors" in res
+        assert "gates" in res
+    finally:
         db.close()
 

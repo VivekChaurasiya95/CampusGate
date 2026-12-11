@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Search,
   Plus,
@@ -26,7 +26,7 @@ import {
   AlertTriangle,
   User
 } from 'lucide-react';
-import { MOCK_ALL_USERS } from '../services/api';
+import { getUsersRoster } from '../services/api';
 
 export default function VehiclesView({
   vehicles = [],
@@ -60,8 +60,16 @@ export default function VehiclesView({
   const [newDepartment, setNewDepartment] = useState('Computer Science');
   const [newModel, setNewModel] = useState('Hyundai i20');
 
-  // Local state for registered campus members (seeded with MOCK_ALL_USERS)
-  const [membersList, setMembersList] = useState(MOCK_ALL_USERS);
+  // Live registered campus members from backend /api/auth/users
+  const [membersList, setMembersList] = useState([]);
+
+  useEffect(() => {
+    getUsersRoster()
+      .then((users) => {
+        if (Array.isArray(users)) setMembersList(users);
+      })
+      .catch(() => {});
+  }, []);
 
   // Combine dynamic vehicles & member directory into an integrated dataset
   const combinedRoster = useMemo(() => {

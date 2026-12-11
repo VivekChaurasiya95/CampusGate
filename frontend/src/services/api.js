@@ -490,12 +490,12 @@ export async function getCameras() {
     });
     if (res.ok) {
       const data = await res.json();
-      if (Array.isArray(data) && data.length > 0) return data;
+      if (Array.isArray(data)) return data;
     }
   } catch (err) {
-    console.warn('Backend cameras offline or empty:', err.message);
+    console.warn('Backend cameras offline:', err.message);
   }
-  return MOCK_CAMERAS;
+  return [];
 }
 
 export async function addCamera(cam) {
@@ -519,28 +519,22 @@ export async function addCamera(cam) {
 }
 
 export async function deleteCamera(cameraId) {
-  if (!getStoredAuthToken()) {
-    return { status: 'deleted_local', id: cameraId };
+  const res = await fetch(`${API_BASE}/cameras/${encodeURIComponent(cameraId)}`, {
+    method: 'DELETE',
+    headers: getAuthHeaders()
+  });
+  if (res.ok) return await res.json();
+  if (res.status === 404) {
+    return { status: 'deleted', id: cameraId };
   }
-  try {
-    const res = await fetch(`${API_BASE}/cameras/${encodeURIComponent(cameraId)}`, {
-      method: 'DELETE',
-      headers: getAuthHeaders()
-    });
-    if (res.ok) return await res.json();
-    if (res.status === 401 || res.status === 403 || res.status === 404) {
-      return { status: 'deleted_local', id: cameraId };
-    }
-  } catch (err) {
-    console.error('Error deleting camera:', err);
-  }
-  return { status: 'deleted', id: cameraId };
+  const errData = await res.json().catch(() => ({}));
+  throw new Error(errData.detail || `Failed to delete camera: HTTP ${res.status}`);
 }
 
 
 export async function getEntries(limit = 30) {
   if (!getStoredAuthToken()) {
-    return MOCK_RECENT_ENTRIES;
+    return [];
   }
   try {
     const res = await fetch(`${API_BASE}/entries?limit=${limit}`, {
@@ -548,15 +542,16 @@ export async function getEntries(limit = 30) {
     });
     if (res.ok) {
       const data = await res.json();
-      if (Array.isArray(data) && data.length > 0) {
+      if (Array.isArray(data)) {
         return data.map((e, idx) => ({
           id: e.id,
           plate_number: e.registration_number || e.plate_number || 'UNKNOWN',
           confidence: e.confidence || 0.95,
           entry_status: e.authorization_state || e.entry_status || 'AUTHORIZED',
+          identity_status: e.identity_status || 'IDENTIFIED',
           review_reason: e.review_notes || e.review_reason || 'Campus Gate Ingress Verified',
           first_seen_at: e.first_observed_at || e.first_seen_at || new Date().toISOString(),
-          camera_name: e.primary_camera_id === 'gate-cam-2' ? 'Gate 2 - Side Entry' : 'Gate 1 - Main Entry',
+          camera_name: e.primary_camera_id || 'Entry Gate',
           vehicle_type: 'Car',
           make_model: 'Campus Vehicle',
           color: 'White',
@@ -564,20 +559,20 @@ export async function getEntries(limit = 30) {
           associated_person: 'Campus Resident',
           image_url: idx % 2 === 0 ? '/assets/ChatGPT Image Sep 27, 2026, 11_19_50 AM.png' : '/assets/ChatGPT Image Sep 27, 2026, 11_17_25 AM.png',
           timeline: [
-            { time: new Date(e.first_observed_at || e.first_seen_at || Date.now()).toLocaleTimeString(), location: 'Entry Gate', action: e.authorization_state || 'AUTHORIZED', status: (e.authorization_state || 'authorized').toLowerCase() }
+            { time: new Date(e.first_observed_at || e.first_seen_at || Date.now()).toLocaleTimeString(), location: e.primary_camera_id || 'Entry Gate', action: e.authorization_state || 'AUTHORIZED', status: (e.authorization_state || 'authorized').toLowerCase() }
           ]
         }));
       }
     }
   } catch (err) {
-    console.warn('Backend entries offline, using mock entries:', err.message);
+    console.warn('Backend entries offline:', err.message);
   }
-  return MOCK_RECENT_ENTRIES;
+  return [];
 }
 
 export async function getAuthorizedVehicles() {
   if (!getStoredAuthToken()) {
-    return MOCK_REGISTERED_VEHICLES;
+    return [];
   }
   try {
     const res = await fetch(`${API_BASE}/authorized`, {
@@ -585,7 +580,7 @@ export async function getAuthorizedVehicles() {
     });
     if (res.ok) {
       const data = await res.json();
-      if (Array.isArray(data) && data.length > 0) {
+      if (Array.isArray(data)) {
         return data.map(v => ({
           id: v.id,
           plate_number: v.registration_number || v.plate_number || 'UNKNOWN',
@@ -600,9 +595,9 @@ export async function getAuthorizedVehicles() {
       }
     }
   } catch (err) {
-    console.warn('Backend authorized offline, using mock list:', err.message);
+    console.warn('Backend authorized offline:', err.message);
   }
-  return MOCK_REGISTERED_VEHICLES;
+  return [];
 }
 
 export async function addAuthorizedVehicle(vehicle) {
@@ -960,4 +955,27 @@ export async function pingCameraNode(cameraId, timeout = 3.0) {
     throw new Error(data.detail || `Ping failed: HTTP ${res.status}`);
   }
   return data;
+}
+
+export async function getAnalyticsData(range = 'TODAY') {
+  const res = await fetch(`${API_BASE}/entries/analytics?range=${encodeURIComponent(range)}`, {
+    headers: getAuthHeaders()
+  });
+  if (!res.ok) {
+    throw new Error(`Failed to fetch flow analytics: HTTP ${res.status}`);
+  }
+  return await res.json();
+}
+
+export async function getUsersRoster() {
+  if (!getStoredAuthToken()) {
+    return [];
+  }
+  const res = await fetch(`${API_BASE}/auth/users`, {
+    headers: getAuthHeaders()
+  });
+  if (!res.ok) {
+    throw new Error(`Failed to fetch user roster: HTTP ${res.status}`);
+  }
+  return await res.json();
 }
