@@ -143,7 +143,7 @@ export default function App() {
     }
   }, []);
 
-  // Fetch initial data & connect WebSocket
+  // Fetch initial & authenticated data whenever user session changes
   useEffect(() => {
     async function loadData() {
       // 1. Fetch live audit summary from database/redis
@@ -170,11 +170,11 @@ export default function App() {
         setCameras(MOCK_CAMERAS);
       }
 
-      // 3. Fetch recent entry audit trail
+      // 3. Fetch recent entry audit trail (only hits backend when authenticated)
       const entries = await getEntries(30);
       if (entries && entries.length > 0) setRecentEntries(entries);
 
-      // 4. Fetch authorized vehicles roster
+      // 4. Fetch authorized vehicles roster (only hits backend when authenticated)
       const auth = await getAuthorizedVehicles();
       if (auth && auth.length > 0) {
         setRegisteredVehicles(auth);
@@ -182,7 +182,10 @@ export default function App() {
       }
     }
     loadData();
+  }, [currentUser?.email]);
 
+  // Connect WebSocket once on mount
+  useEffect(() => {
     const cleanupWs = connectLiveFeed(
       (data) => handleIncomingLiveEvent(data),
       (status) => setWsStatus(status)
@@ -556,9 +559,13 @@ export default function App() {
         isOpen={isAddCameraModalOpen}
         onClose={() => setIsAddCameraModalOpen(false)}
         onAddCamera={async (newCam) => {
-          const saved = await addCamera(newCam);
-          setCameras(prev => [...prev, saved]);
-          showToast(`Camera node "${newCam.name}" configured and active!`, 'success');
+          try {
+            const saved = await addCamera(newCam);
+            setCameras(prev => [...prev, saved]);
+            showToast(`Camera node "${newCam.name}" configured and active!`, 'success');
+          } catch (err) {
+            showToast(err.message || 'Failed to add camera node', 'alert');
+          }
         }}
       />
 
