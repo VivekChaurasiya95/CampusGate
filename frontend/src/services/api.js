@@ -557,7 +557,7 @@ export async function getEntries(limit = 30) {
           color: 'White',
           owner_name: 'Registered Member',
           associated_person: 'Campus Resident',
-          image_url: idx % 2 === 0 ? '/assets/ChatGPT Image Sep 27, 2026, 11_19_50 AM.png' : '/assets/ChatGPT Image Sep 27, 2026, 11_17_25 AM.png',
+          image_url: e.plate_crop_path ? `${API_BASE}/vision/crops/${encodeURIComponent(e.plate_crop_path)}` : null,
           timeline: [
             { time: new Date(e.first_observed_at || e.first_seen_at || Date.now()).toLocaleTimeString(), location: e.primary_camera_id || 'Entry Gate', action: e.authorization_state || 'AUTHORIZED', status: (e.authorization_state || 'authorized').toLowerCase() }
           ]

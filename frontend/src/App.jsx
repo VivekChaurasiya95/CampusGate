@@ -474,6 +474,7 @@ export default function App() {
               )}
               {activeTab === 'guard_console' && (
                 <GuardStationView
+                  cameras={cameras}
                   onAllowEntry={async () => {
                     await handleBarrierAction('OPEN');
                     handleTriggerSimulation();
@@ -490,18 +491,8 @@ export default function App() {
               {activeTab === 'events' && (
                 <EventsView
                   events={securityEvents}
-                  vehicles={registeredVehicles}
+                  recentEntries={recentEntries}
                   onResolveEvent={handleResolveEvent}
-                  onAddVehicle={handleAddVehicle}
-                  onUpdateVehicle={handleUpdateVehicle}
-                  onTransferOwnership={(plateNumber, transferData) => {
-                    handleIssueVisitorPass(plateNumber, transferData);
-                    handleResolveEvent(transferData.eventId, 'ALLOW');
-                  }}
-                  onIssueVisitorPass={(plateNumber, visitorData) => {
-                    handleIssueVisitorPass(plateNumber, visitorData);
-                    handleResolveEvent(visitorData.eventId, 'ALLOW');
-                  }}
                 />
               )}
             </>

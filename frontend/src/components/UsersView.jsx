@@ -285,14 +285,14 @@ export default function UsersView() {
 
                 <td style={{ padding: '14px 18px' }}>
                   <span style={{
-                    backgroundColor: u.passStatus.includes('Active') ? 'rgba(16, 185, 129, 0.15)' : 'rgba(245, 158, 11, 0.15)',
-                    color: u.passStatus.includes('Active') ? '#10b981' : '#f59e0b',
+                    backgroundColor: (u.passStatus || 'Active').includes('Active') ? 'rgba(16, 185, 129, 0.15)' : 'rgba(245, 158, 11, 0.15)',
+                    color: (u.passStatus || 'Active').includes('Active') ? '#10b981' : '#f59e0b',
                     fontSize: '11px',
                     fontWeight: 600,
                     padding: '3px 8px',
                     borderRadius: '99px'
                   }}>
-                    {u.passStatus}
+                    {u.passStatus || 'Active Clearance'}
                   </span>
                 </td>
 
