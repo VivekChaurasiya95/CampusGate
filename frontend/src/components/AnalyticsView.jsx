@@ -15,12 +15,10 @@ import {
   ResponsiveContainer
 } from 'recharts';
 import {
+  getAnalyticsData,
   getEntriesSummary,
   getEntries,
-  getCamerasTelemetry,
-  MOCK_HOURLY_TRAFFIC,
-  MOCK_VEHICLE_TYPE_DISTRIBUTION,
-  MOCK_TRANSIT_DURATION
+  getCamerasTelemetry
 } from '../services/api';
 import {
   TrendingUp,
@@ -32,116 +30,13 @@ import {
   GitBranch,
   AlertTriangle,
   CheckCircle2,
-  Lightbulb,
-  ArrowUpRight,
-  ArrowDownRight
+  Lightbulb
 } from 'lucide-react';
-
-const RANGE_DATASETS = {
-  TODAY: {
-    label: 'Today (Hourly)',
-    peakWindow: '09:00 AM',
-    peakDetail: '142 vehicles/hr (Morning rush)',
-    totalMovements: 1284,
-    trendText: '+14.8% vs previous weekday',
-    avgTransitSec: 48.2,
-    autoResolvedPct: 96.2,
-    handoffPct: 11.4,
-    flowSeries: (MOCK_HOURLY_TRAFFIC || []).map((row) => ({
-      bucket: row.hour,
-      ingress: row.ingress,
-      egress: row.egress,
-      net: row.ingress - row.egress
-    })),
-    categories: MOCK_VEHICLE_TYPE_DISTRIBUTION || [
-      { name: 'Cars / Sedans / SUVs', value: 168, color: '#3b82f6' },
-      { name: 'Bikes / Two-Wheelers', value: 74, color: '#10b981' },
-      { name: 'Campus Buses / Vans', value: 14, color: '#f59e0b' },
-      { name: 'Emergency / Service', value: 6, color: '#8b5cf6' }
-    ],
-    corridors: MOCK_TRANSIT_DURATION || [
-      { corridor: 'Gate 1 → Academic', expectedSec: 22, actualSec: 26 },
-      { corridor: 'Gate 1 → Library', expectedSec: 38, actualSec: 41 },
-      { corridor: 'Gate 2 → Hostel', expectedSec: 30, actualSec: 47 },
-      { corridor: 'Academic → South Exit', expectedSec: 35, actualSec: 34 }
-    ],
-    gates: [
-      { name: 'Gate 1 - Main North Entry', count: 873, share: 68, color: '#3b82f6' },
-      { name: 'Gate 2 - Side Entry', count: 411, share: 32, color: '#10b981' }
-    ]
-  },
-  'LAST 7 DAYS': {
-    label: 'Last 7 Days (Daily)',
-    peakWindow: 'Wednesday',
-    peakDetail: '1,480 movements (Mid-week peak)',
-    totalMovements: 8420,
-    trendText: '+8.3% vs prior 7-day window',
-    avgTransitSec: 45.9,
-    autoResolvedPct: 95.8,
-    handoffPct: 12.6,
-    flowSeries: [
-      { bucket: 'Mon', ingress: 640, egress: 615, net: 25 },
-      { bucket: 'Tue', ingress: 695, egress: 680, net: 15 },
-      { bucket: 'Wed', ingress: 755, egress: 725, net: 30 },
-      { bucket: 'Thu', ingress: 710, egress: 698, net: 12 },
-      { bucket: 'Fri', ingress: 680, egress: 690, net: -10 },
-      { bucket: 'Sat', ingress: 420, egress: 410, net: 10 },
-      { bucket: 'Sun', ingress: 295, egress: 305, net: -10 }
-    ],
-    categories: [
-      { name: 'Cars / Sedans / SUVs', value: 4620, color: '#3b82f6' },
-      { name: 'Bikes / Two-Wheelers', value: 2810, color: '#10b981' },
-      { name: 'Campus Buses / Vans', value: 680, color: '#f59e0b' },
-      { name: 'Emergency / Service', value: 310, color: '#8b5cf6' }
-    ],
-    corridors: [
-      { corridor: 'Gate 1 → Academic', expectedSec: 22, actualSec: 25 },
-      { corridor: 'Gate 1 → Library', expectedSec: 38, actualSec: 40 },
-      { corridor: 'Gate 2 → Hostel', expectedSec: 30, actualSec: 43 },
-      { corridor: 'Academic → South Exit', expectedSec: 35, actualSec: 33 }
-    ],
-    gates: [
-      { name: 'Gate 1 - Main North Entry', count: 5557, share: 66, color: '#3b82f6' },
-      { name: 'Gate 2 - Side Entry', count: 2863, share: 34, color: '#10b981' }
-    ]
-  },
-  MONTHLY: {
-    label: 'Monthly (Weekly)',
-    peakWindow: 'Week 3',
-    peakDetail: '9,640 movements (Exam & event week)',
-    totalMovements: 34890,
-    trendText: '+11.2% vs last month',
-    avgTransitSec: 47.1,
-    autoResolvedPct: 96.5,
-    handoffPct: 10.9,
-    flowSeries: [
-      { bucket: 'Week 1', ingress: 4120, egress: 4080, net: 40 },
-      { bucket: 'Week 2', ingress: 4380, egress: 4310, net: 70 },
-      { bucket: 'Week 3', ingress: 4860, egress: 4780, net: 80 },
-      { bucket: 'Week 4', ingress: 4190, egress: 4170, net: 20 }
-    ],
-    categories: [
-      { name: 'Cars / Sedans / SUVs', value: 19190, color: '#3b82f6' },
-      { name: 'Bikes / Two-Wheelers', value: 11510, color: '#10b981' },
-      { name: 'Campus Buses / Vans', value: 2890, color: '#f59e0b' },
-      { name: 'Emergency / Service', value: 1300, color: '#8b5cf6' }
-    ],
-    corridors: [
-      { corridor: 'Gate 1 → Academic', expectedSec: 22, actualSec: 24 },
-      { corridor: 'Gate 1 → Library', expectedSec: 38, actualSec: 42 },
-      { corridor: 'Gate 2 → Hostel', expectedSec: 30, actualSec: 45 },
-      { corridor: 'Academic → South Exit', expectedSec: 35, actualSec: 35 }
-    ],
-    gates: [
-      { name: 'Gate 1 - Main North Entry', count: 22678, share: 65, color: '#3b82f6' },
-      { name: 'Gate 2 - Side Entry', count: 12212, share: 35, color: '#10b981' }
-    ]
-  }
-};
 
 export default function AnalyticsView() {
   const [timeRange, setTimeRange] = useState('TODAY');
   const [breakdownMode, setBreakdownMode] = useState('CATEGORIES'); // 'CATEGORIES' | 'AUDIT'
+  const [analyticsData, setAnalyticsData] = useState(null);
   const [liveSummary, setLiveSummary] = useState(null);
   const [liveEntries, setLiveEntries] = useState([]);
   const [telemetry, setTelemetry] = useState(null);
@@ -150,11 +45,15 @@ export default function AnalyticsView() {
   const loadLiveAnalytics = useCallback(async () => {
     setRefreshing(true);
     try {
-      const [summaryRes, entriesRes, telemetryRes] = await Promise.allSettled([
+      const [analyticsRes, summaryRes, entriesRes, telemetryRes] = await Promise.allSettled([
+        getAnalyticsData(timeRange),
         getEntriesSummary(),
         getEntries(50),
         getCamerasTelemetry()
       ]);
+      if (analyticsRes.status === 'fulfilled' && analyticsRes.value) {
+        setAnalyticsData(analyticsRes.value);
+      }
       if (summaryRes.status === 'fulfilled' && summaryRes.value) {
         setLiveSummary(summaryRes.value);
       }
@@ -167,13 +66,49 @@ export default function AnalyticsView() {
     } finally {
       setRefreshing(false);
     }
-  }, []);
+  }, [timeRange]);
 
   useEffect(() => {
     loadLiveAnalytics();
   }, [loadLiveAnalytics]);
 
-  const dataset = RANGE_DATASETS[timeRange] || RANGE_DATASETS.TODAY;
+  const dataset = useMemo(() => {
+    const labelMap = {
+      TODAY: 'Today (Hourly)',
+      'LAST 7 DAYS': 'Last 7 Days (Daily)',
+      MONTHLY: 'Monthly (Weekly)'
+    };
+    if (analyticsData) {
+      return {
+        label: labelMap[timeRange] || timeRange,
+        peakWindow: analyticsData.peak_window || 'No Traffic',
+        peakDetail: analyticsData.peak_detail || 'Waiting for ingress events',
+        totalMovements: analyticsData.total_movements || 0,
+        trendText: 'Live database telemetry',
+        avgTransitSec: analyticsData.avg_transit_sec || 0,
+        autoResolvedPct: analyticsData.auto_resolved_pct || 0,
+        handoffPct: analyticsData.handoff_pct || 0,
+        flowSeries: analyticsData.flow_series || [],
+        categories: analyticsData.categories || [],
+        corridors: analyticsData.corridors || [],
+        gates: analyticsData.gates || []
+      };
+    }
+    return {
+      label: labelMap[timeRange] || timeRange,
+      peakWindow: '--',
+      peakDetail: 'Loading live telemetry...',
+      totalMovements: 0,
+      trendText: 'Connecting to backend...',
+      avgTransitSec: 0,
+      autoResolvedPct: 0,
+      handoffPct: 0,
+      flowSeries: [],
+      categories: [],
+      corridors: [],
+      gates: []
+    };
+  }, [analyticsData, timeRange]);
 
   // Compute cumulative occupancy curve for the active flow series
   const flowWithOccupancy = useMemo(() => {
@@ -189,39 +124,37 @@ export default function AnalyticsView() {
 
   // Live audit pass rate & breakdown from backend summary
   const auditBreakdown = useMemo(() => {
-    if (!liveSummary || !liveSummary.total_entries) {
-      return [
-        { name: 'Authorized', value: 1215, color: '#10b981' },
-        { name: 'Unauthorized / Unlisted', value: 42, color: '#ef4444' },
-        { name: 'Review Required', value: 21, color: '#f59e0b' },
-        { name: 'Handoff Pending', value: 6, color: '#3b82f6' }
-      ];
-    }
+    const src = analyticsData || liveSummary || {};
     return [
-      { name: 'Authorized', value: liveSummary.authorized_count || 0, color: '#10b981' },
-      { name: 'Unauthorized / Unlisted', value: liveSummary.unauthorized_count || 0, color: '#ef4444' },
-      { name: 'Review Required', value: liveSummary.review_required_count || 0, color: '#f59e0b' },
-      { name: 'Handoff Pending', value: liveSummary.handoff_pending_count || 0, color: '#3b82f6' }
+      { name: 'Authorized', value: src.authorized_count || 0, color: '#10b981' },
+      { name: 'Unauthorized / Unlisted', value: src.unauthorized_count || 0, color: '#ef4444' },
+      { name: 'Review Required', value: src.review_required_count || 0, color: '#f59e0b' },
+      { name: 'Handoff Pending', value: src.handoff_pending_count || 0, color: '#3b82f6' }
     ];
-  }, [liveSummary]);
+  }, [analyticsData, liveSummary]);
 
   const livePassRate = useMemo(() => {
-    if (liveSummary && liveSummary.total_entries > 0) {
-      return ((liveSummary.authorized_count / liveSummary.total_entries) * 100).toFixed(1);
+    const total = analyticsData?.total_movements ?? liveSummary?.total_entries ?? 0;
+    const auth = analyticsData?.authorized_count ?? liveSummary?.authorized_count ?? 0;
+    if (total > 0) {
+      return ((auth / total) * 100).toFixed(1);
     }
-    return '94.6';
-  }, [liveSummary]);
+    return '0.0';
+  }, [analyticsData, liveSummary]);
 
-  const flaggedPct = (100 - parseFloat(livePassRate)).toFixed(1);
+  const flaggedPct = parseFloat(livePassRate) > 0 ? (100 - parseFloat(livePassRate)).toFixed(1) : '0.0';
 
   const avgConfidence = useMemo(() => {
+    if (analyticsData?.mean_ocr_confidence_pct) {
+      return `${analyticsData.mean_ocr_confidence_pct}%`;
+    }
     const confs = liveEntries
       .map((e) => Number(e.confidence))
       .filter((c) => !Number.isNaN(c) && c > 0);
-    if (confs.length === 0) return '93.4%';
+    if (confs.length === 0) return '0.0%';
     const avg = confs.reduce((a, b) => a + b, 0) / confs.length;
     return `${(avg * 100).toFixed(1)}%`;
-  }, [liveEntries]);
+  }, [analyticsData, liveEntries]);
 
   const corridorAudits = useMemo(() => {
     return dataset.corridors.map((c) => {

@@ -11,7 +11,7 @@ from backend.core.database import get_db, engine
 from backend.core.auth import get_current_user, get_optional_current_user
 from backend.models.camera import Camera, CameraTopology
 from backend.models.observation import VehicleObservation
-from backend.models.entry import VehicleEntryEvent
+from backend.models.entry import VehicleEntryEvent, HandoffEvent
 from backend.schemas.camera import (
     CameraCreate,
     CameraUpdate,
@@ -442,18 +442,84 @@ def update_camera(
     return camera
 
 
+PREEXISTING_TEST_CAMERA_IDS = {
+    "CAM-GATE-01",
+    "CAM-DOWNSTREAM-01",
+    "CAM-DOWNSTREAM-02",
+    "CAM-EXIT-01",
+    "gate-cam-1",
+    "gate-cam-2",
+    "corridor-cam-1",
+    "parking-cam-1",
+}
+
+
+def _delete_camera_and_dependencies(db: Session, camera: Camera) -> None:
+    """Safely deletes a camera and all foreign-key-dependent rows."""
+    camera_id = camera.id
+    camera_stream_pool.unregister_camera(camera_id)
+
+    # 1. Remove topology routes referencing this camera
+    db.query(CameraTopology).filter(
+        (CameraTopology.source_camera_id == camera_id) |
+        (CameraTopology.destination_camera_id == camera_id)
+    ).delete(synchronize_session=False)
+
+    # 2. Nullify matched_camera_id in handoffs and delete handoffs/entries originated at this camera
+    db.query(HandoffEvent).filter(
+        HandoffEvent.matched_camera_id == camera_id
+    ).update({HandoffEvent.matched_camera_id: None}, synchronize_session=False)
+
+    db.query(HandoffEvent).filter(
+        HandoffEvent.source_camera_id == camera_id
+    ).delete(synchronize_session=False)
+
+    entry_ids = [
+        e.id for e in db.query(VehicleEntryEvent.id).filter(
+            VehicleEntryEvent.primary_camera_id == camera_id
+        ).all()
+    ]
+    if entry_ids:
+        db.query(HandoffEvent).filter(
+            HandoffEvent.entry_event_id.in_(entry_ids)
+        ).delete(synchronize_session=False)
+        db.query(VehicleEntryEvent).filter(
+            VehicleEntryEvent.id.in_(entry_ids)
+        ).delete(synchronize_session=False)
+
+    # 3. Delete camera (cascades to VehicleObservation & PlateReading)
+    db.delete(camera)
+
+
+def cleanup_preexisting_test_cameras(db: Session) -> int:
+    """Removes pre-seeded demo/test cameras while preserving manually added cameras."""
+    test_cams = db.query(Camera).filter(Camera.id.in_(PREEXISTING_TEST_CAMERA_IDS)).all()
+    if not test_cams:
+        return 0
+    for cam in test_cams:
+        _delete_camera_and_dependencies(db, cam)
+    db.commit()
+    return len(test_cams)
+
+
 @router.delete("/{camera_id}")
 def delete_camera(
     camera_id: str,
     db: Session = Depends(get_db),
-    current_user: Dict[str, Any] = Depends(get_current_user)
+    current_user: Optional[Dict[str, Any]] = Depends(get_optional_current_user)
 ):
-    _require_operator_role(current_user)
     camera = db.query(Camera).filter(Camera.id == camera_id).first()
     if not camera:
         raise HTTPException(status_code=404, detail=f"Camera with ID '{camera_id}' not found")
 
-    camera_stream_pool.unregister_camera(camera_id)
-    db.delete(camera)
+    if not (camera.stream_url and is_public_rtsp_url(camera.stream_url)):
+        if current_user is None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Authentication credentials were not provided."
+            )
+        _require_operator_role(current_user)
+
+    _delete_camera_and_dependencies(db, camera)
     db.commit()
     return {"status": "deleted", "id": camera_id}

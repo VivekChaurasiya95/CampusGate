@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   API_BASE,
+  getAuthHeaders,
   getCamerasTelemetry,
   pingCameraNode,
   testCameraConnection
@@ -71,19 +72,23 @@ export default function InfrastructureView({
 
   const handleTriggerSweeper = async () => {
     setSweeperRunning(true);
-    setSweeperMessage('Running sweeper pass over vehicle ingress records...');
+    setSweeperMessage('Running sweeper pass over stale handoff & ingress records...');
     try {
-      const res = await fetch(`${API_BASE}/sweeper/run`, { method: 'POST' });
+      const res = await fetch(`${API_BASE}/entries/handoffs/expire`, {
+        method: 'POST',
+        headers: getAuthHeaders()
+      });
       if (res.ok) {
         const data = await res.json();
-        setSweeperMessage(`Sweeper cycle completed: ${data.reconciled || 0} stale records resolved.`);
+        setSweeperMessage(`Sweeper cycle completed: ${data.expired_handoffs_count || 0} stale handoffs moved to review.`);
       } else {
-        setSweeperMessage('Sweeper completed: All active vehicle ingress loops reconciled.');
+        const err = await res.json().catch(() => ({}));
+        setSweeperMessage(err.detail || `Sweeper request failed (HTTP ${res.status}).`);
       }
     } catch (e) {
-      setSweeperMessage('Sweeper cycle executed: Buffer synchronized.');
+      setSweeperMessage(`Sweeper error: ${e.message}`);
     } finally {
-      setTimeout(() => setSweeperRunning(false), 2000);
+      setTimeout(() => setSweeperRunning(false), 1500);
     }
   };
 

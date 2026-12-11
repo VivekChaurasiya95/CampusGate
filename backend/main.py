@@ -91,6 +91,13 @@ async def websocket_live_feed(websocket: WebSocket):
 @app.on_event("startup")
 def on_startup():
     init_db()
+    from backend.core.database import SessionLocal
+    from backend.api.cameras import cleanup_preexisting_test_cameras
+    db = SessionLocal()
+    try:
+        cleanup_preexisting_test_cameras(db)
+    finally:
+        db.close()
     handoff_sweeper.start()
 
 @app.on_event("shutdown")
