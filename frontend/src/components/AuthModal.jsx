@@ -8,7 +8,7 @@ import {
   RefreshCw,
   UserCheck
 } from 'lucide-react';
-import { API_BASE } from '../services/api';
+import { API_BASE, initGoogleIdentityButton } from '../services/api';
 
 export default function AuthModal({
   isOpen,
@@ -54,24 +54,16 @@ export default function AuthModal({
     const renderGoogleBtn = () => {
       if (window.google?.accounts?.id && googleBtnRef.current) {
         try {
-          window.google.accounts.id.initialize({
-            client_id: googleClientId,
-            callback: (response) => {
-              if (response.credential) {
-                handleOfficialGoogleCallback(response.credential);
-              }
-            }
-          });
-          googleBtnRef.current.innerHTML = '';
-          window.google.accounts.id.renderButton(googleBtnRef.current, {
-            theme: 'outline',
-            size: 'large',
-            width: 380,
-            text: 'signin_with',
-            shape: 'rectangular'
-          });
-          setIsSdkRendered(true);
-          return true;
+          const ok = initGoogleIdentityButton(
+            googleBtnRef.current,
+            googleClientId,
+            handleOfficialGoogleCallback,
+            { width: 380, shape: 'rectangular' }
+          );
+          if (ok) {
+            setIsSdkRendered(true);
+            return true;
+          }
         } catch (e) {
           console.warn('Google Identity button render error:', e);
         }

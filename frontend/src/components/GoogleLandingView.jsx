@@ -30,7 +30,7 @@ import {
   Compass,
   Info
 } from 'lucide-react';
-import { loginWithOAuth, checkPlateAuthorization, API_BASE } from '../services/api';
+import { loginWithOAuth, checkPlateAuthorization, initGoogleIdentityButton, API_BASE } from '../services/api';
 
 export default function GoogleLandingView({ currentUser, onLoginSuccess, onOpenApplyPass, onNavigateTab }) {
   const [isLoading, setIsLoading] = useState(false);
@@ -74,25 +74,16 @@ export default function GoogleLandingView({ currentUser, onLoginSuccess, onOpenA
     const renderGoogleBtn = () => {
       if (window.google?.accounts?.id && googleBtnContainerRef.current) {
         try {
-          window.google.accounts.id.initialize({
-            client_id: googleClientId,
-            callback: async (response) => {
-              if (response.credential) {
-                handleGoogleCredentialSuccess(response.credential);
-              }
-            }
-          });
-
-          googleBtnContainerRef.current.innerHTML = '';
-          window.google.accounts.id.renderButton(googleBtnContainerRef.current, {
-            theme: 'outline',
-            size: 'large',
-            width: 320,
-            text: 'signin_with',
-            shape: 'pill'
-          });
-          setGsiLoaded(true);
-          return true;
+          const ok = initGoogleIdentityButton(
+            googleBtnContainerRef.current,
+            googleClientId,
+            handleGoogleCredentialSuccess,
+            { width: 320, shape: 'pill' }
+          );
+          if (ok) {
+            setGsiLoaded(true);
+            return true;
+          }
         } catch (err) {
           console.warn('Google GSI button render error:', err);
         }

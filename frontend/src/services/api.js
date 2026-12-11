@@ -499,33 +499,38 @@ export async function getCameras() {
 }
 
 export async function addCamera(cam) {
-  try {
-    const res = await fetch(`${API_BASE}/cameras`, {
-      method: 'POST',
-      headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({
-        id: cam.id,
-        name: cam.name,
-        stream_url: cam.stream_url || cam.rtsp_url,
-        physical_role: cam.physical_role || cam.role || 'ENTRY',
-        location_description: cam.location_description || cam.name,
-        is_active: cam.is_active !== undefined ? cam.is_active : true
-      })
-    });
-    if (res.ok) return await res.json();
-  } catch (err) {
-    console.error('Error adding camera:', err);
+  const res = await fetch(`${API_BASE}/cameras`, {
+    method: 'POST',
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({
+      id: cam.id,
+      name: cam.name,
+      stream_url: cam.stream_url || cam.rtsp_url,
+      physical_role: cam.physical_role || cam.role || 'ENTRY',
+      location_description: cam.location_description || cam.name,
+      is_active: cam.is_active !== undefined ? cam.is_active : true
+    })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.detail || `Failed to add camera: HTTP ${res.status}`);
   }
-  return cam;
+  return data;
 }
 
 export async function deleteCamera(cameraId) {
+  if (!getStoredAuthToken()) {
+    return { status: 'deleted_local', id: cameraId };
+  }
   try {
     const res = await fetch(`${API_BASE}/cameras/${encodeURIComponent(cameraId)}`, {
       method: 'DELETE',
       headers: getAuthHeaders()
     });
     if (res.ok) return await res.json();
+    if (res.status === 401 || res.status === 403 || res.status === 404) {
+      return { status: 'deleted_local', id: cameraId };
+    }
   } catch (err) {
     console.error('Error deleting camera:', err);
   }
@@ -534,6 +539,9 @@ export async function deleteCamera(cameraId) {
 
 
 export async function getEntries(limit = 30) {
+  if (!getStoredAuthToken()) {
+    return MOCK_RECENT_ENTRIES;
+  }
   try {
     const res = await fetch(`${API_BASE}/entries?limit=${limit}`, {
       headers: getAuthHeaders()
@@ -568,6 +576,9 @@ export async function getEntries(limit = 30) {
 }
 
 export async function getAuthorizedVehicles() {
+  if (!getStoredAuthToken()) {
+    return MOCK_REGISTERED_VEHICLES;
+  }
   try {
     const res = await fetch(`${API_BASE}/authorized`, {
       headers: getAuthHeaders()
@@ -859,16 +870,47 @@ export async function loginWithOAuth(provider = 'google', personaEmail = null, t
 // User Monthly Statistics
 export async function fetchUserMonthlyStats() {
   const token = getStoredAuthToken();
-  const headers = {};
-  if (token) headers['Authorization'] = `Bearer ${token}`;
+  if (!token) {
+    return null;
+  }
+  const headers = { Authorization: `Bearer ${token}` };
 
   const res = await fetch(`${API_BASE}/auth/me/stats`, { headers });
 
   if (!res.ok) {
+    if (res.status === 401) return null;
     throw new Error(`Failed to fetch monthly statistics: HTTP ${res.status}`);
   }
 
   return await res.json();
+}
+
+let _gsiInitializedClientId = null;
+let _gsiCredentialHandler = null;
+
+export function initGoogleIdentityButton(containerEl, clientId, onCredential, options = {}) {
+  if (!window.google?.accounts?.id || !containerEl || !clientId) return false;
+  _gsiCredentialHandler = onCredential;
+  if (_gsiInitializedClientId !== clientId) {
+    window.google.accounts.id.initialize({
+      client_id: clientId,
+      callback: (response) => {
+        if (response?.credential && _gsiCredentialHandler) {
+          _gsiCredentialHandler(response.credential);
+        }
+      }
+    });
+    _gsiInitializedClientId = clientId;
+  }
+  containerEl.innerHTML = '';
+  window.google.accounts.id.renderButton(containerEl, {
+    theme: 'outline',
+    size: 'large',
+    width: options.width || 320,
+    text: 'signin_with',
+    shape: options.shape || 'pill'
+  });
+  return true;
 }
 
 // Camera Connection Test
