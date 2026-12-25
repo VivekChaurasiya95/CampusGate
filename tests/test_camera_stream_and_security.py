@@ -18,6 +18,7 @@ from backend.api.cameras import (
     cleanup_preexisting_test_cameras,
     get_cameras_telemetry,
     ping_camera_node,
+    get_camera_detections,
     CameraConnectionTestPayload,
 )
 from backend.api.entries import get_flow_analytics
@@ -282,4 +283,36 @@ def test_flow_analytics_endpoint():
         assert "gates" in res
     finally:
         db.close()
+
+
+def test_stream_pool_detections_and_annotation():
+    """Verify CameraStreamPool caches detections, annotates frames, and serves /detections."""
+    import numpy as np
+    import time as _time
+
+    cam_id = "CAM-TEST-ANPR-ANNOTATE"
+    camera_stream_pool.register_camera(cam_id, "rtsp://10.255.255.1:554/test", "ANPR Test Cam")
+    try:
+        with camera_stream_pool._pool_lock:
+            camera_stream_pool._detections[cam_id] = {
+                "ai_ready": True,
+                "vehicles": [{"track_id": 1, "box": [50, 50, 300, 250], "conf": 0.91, "plate": "RS56TUV", "is_latched": True}],
+                "plates": [{"id": "V1", "box": [110, 190, 220, 230], "conf": 0.88, "resolved": "RS56TUV", "is_valid": False, "is_latched": True}],
+                "updated_at": _time.time(),
+            }
+            camera_stream_pool._recent_plates[cam_id] = [
+                {"plate": "RS56TUV", "conf": 0.88, "is_valid": False, "is_latched": True, "seen_at": "00:00:00"}
+            ]
+
+        det = camera_stream_pool.get_camera_detections(cam_id)
+        assert det["ai_ready"] is True
+        assert det["vehicles_count"] == 1
+        assert det["recent_plates"][0]["plate"] == "RS56TUV"
+
+        blank = np.zeros((360, 640, 3), dtype=np.uint8)
+        annotated = camera_stream_pool._annotate_frame(blank, cam_id)
+        assert annotated.shape == (360, 640, 3)
+        assert int(annotated.sum()) > 0
+    finally:
+        camera_stream_pool.unregister_camera(cam_id)
 
