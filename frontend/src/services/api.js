@@ -979,3 +979,11 @@ export async function getUsersRoster() {
   }
   return await res.json();
 }
+
+export async function getCameraDetections(cameraId) {
+  const res = await fetch(`${API_BASE}/cameras/${encodeURIComponent(cameraId)}/detections`);
+  if (!res.ok) {
+    return null;
+  }
+  return await res.json();
+}

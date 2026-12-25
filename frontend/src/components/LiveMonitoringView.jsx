@@ -18,7 +18,7 @@ import {
   Layers,
   Sparkles
 } from 'lucide-react';
-import { API_BASE } from '../services/api';
+import { API_BASE, getCameraDetections } from '../services/api';
 
 export default function LiveMonitoringView({
   cameras = [],
@@ -29,6 +29,36 @@ export default function LiveMonitoringView({
 }) {
   const [subView, setSubView] = useState('ALL'); // 'ALL', 'CAMERAS', 'TOPOLOGY'
   const [streamReloadKeys, setStreamReloadKeys] = useState({});
+  const [cameraDetections, setCameraDetections] = useState({});
+
+  useEffect(() => {
+    if (!cameras || cameras.length === 0) return;
+    let active = true;
+    const poll = async () => {
+      const results = await Promise.all(
+        cameras.map(async (c) => {
+          try {
+            const d = await getCameraDetections(c.id);
+            return [c.id, d];
+          } catch {
+            return [c.id, null];
+          }
+        })
+      );
+      if (!active) return;
+      const map = {};
+      results.forEach(([id, d]) => {
+        if (d) map[id] = d;
+      });
+      setCameraDetections(map);
+    };
+    poll();
+    const timer = setInterval(poll, 1500);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [cameras]);
   const [isWebcamActive, setIsWebcamActive] = useState(false);
   const [webcamError, setWebcamError] = useState(null);
   const videoRef = useRef(null);
@@ -717,34 +747,6 @@ export default function LiveMonitoringView({
                       backgroundSize: '100% 100%, 30px 30px, 30px 30px'
                     }} />
 
-                    {/* Camera Center Crosshair & Live Simulation Graphics */}
-                    <div style={{
-                      position: 'relative',
-                      zIndex: 2,
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      gap: '8px'
-                    }}>
-                      <div style={{
-                        width: '70px',
-                        height: '70px',
-                        border: '1px dashed rgba(59, 130, 246, 0.4)',
-                        borderRadius: '50%',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        position: 'relative'
-                      }}>
-                        <div style={{ width: '6px', height: '6px', backgroundColor: '#38bdf8', borderRadius: '50%' }} />
-                        <div style={{ position: 'absolute', width: '20px', height: '1px', backgroundColor: 'rgba(56, 189, 248, 0.6)' }} />
-                        <div style={{ position: 'absolute', height: '20px', width: '1px', backgroundColor: 'rgba(56, 189, 248, 0.6)' }} />
-                      </div>
-                      <span style={{ fontSize: '11px', color: 'var(--text-secondary)', fontFamily: 'var(--font-mono)' }}>
-                        RTSP STREAM ACTIVE • AI DETECTOR ARMED
-                      </span>
-                    </div>
-
                     {/* Red Live Pill */}
                     <div style={{
                       position: 'absolute',
@@ -762,68 +764,34 @@ export default function LiveMonitoringView({
                       LIVE
                     </div>
 
-                    {/* Virtual Detection Line Overlay */}
-                    <div style={{
-                      position: 'absolute',
-                      bottom: '26%',
-                      left: '8%',
-                      right: '8%',
-                      height: '2px',
-                      backgroundColor: '#10b981',
-                      boxShadow: '0 0 10px #10b981',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      zIndex: 3
-                    }}>
-                      <span style={{
-                        backgroundColor: 'rgba(16, 185, 129, 0.9)',
-                        color: '#000',
-                        fontSize: '9px',
-                        fontWeight: 800,
-                        padding: '1px 5px',
-                        borderRadius: '2px',
-                        transform: 'translateY(-100%)'
-                      }}>
-                        LINE CROSSING GATE ACTIVE
-                      </span>
-                      <span style={{
-                        backgroundColor: 'rgba(0,0,0,0.6)',
-                        color: 'var(--text-secondary)',
-                        fontSize: '8px',
-                        padding: '1px 4px',
-                        transform: 'translateY(-100%)'
-                      }}>
-                        ByteTrack Line #1
-                      </span>
-                    </div>
-
-                    {/* Simulated Vehicle Bounding Box for Gate 1 */}
-                    {idx === 0 && (
+                    {/* Live Scanned Plates Strip (from real backend ANPR) */}
+                    {cameraDetections[cam.id]?.recent_plates?.length > 0 && (
                       <div style={{
                         position: 'absolute',
-                        top: '25%',
-                        left: '35%',
-                        width: '30%',
-                        height: '26%',
-                        border: '2px solid #10b981',
-                        borderRadius: '4px',
-                        boxShadow: '0 0 12px rgba(16, 185, 129, 0.5)',
-                        zIndex: 3,
+                        top: '10px',
+                        left: '10px',
                         display: 'flex',
-                        alignItems: 'flex-start'
+                        flexWrap: 'wrap',
+                        gap: '4px',
+                        zIndex: 3,
+                        maxWidth: '75%'
                       }}>
-                        <span style={{
-                          backgroundColor: '#10b981',
-                          color: '#000',
-                          fontSize: '9px',
-                          fontWeight: 800,
-                          padding: '1px 4px',
-                          borderRadius: '2px',
-                          transform: 'translateY(-100%)'
-                        }}>
-                          MP07AB1234 • 98%
-                        </span>
+                        {cameraDetections[cam.id].recent_plates.slice(0, 3).map((p, pIdx) => (
+                          <span
+                            key={pIdx}
+                            style={{
+                              backgroundColor: p.is_latched ? 'rgba(16, 185, 129, 0.92)' : 'rgba(245, 158, 11, 0.92)',
+                              color: '#000',
+                              fontSize: '10px',
+                              fontWeight: 800,
+                              fontFamily: 'var(--font-mono)',
+                              padding: '2px 6px',
+                              borderRadius: '4px'
+                            }}
+                          >
+                            {p.plate} {p.conf ? `• ${Math.round(p.conf * 100)}%` : ''}
+                          </span>
+                        ))}
                       </div>
                     )}
 

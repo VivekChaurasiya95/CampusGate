@@ -25,6 +25,8 @@ from backend.ingestion.grabber import (
     DirectFrameGrabber,
     GrabberFactory,
 )
+from backend.core.config import settings
+from backend.vision.frame_snapshot import capture_frame_snapshot
 
 logger = logging.getLogger("campusgate.stream_pool")
 
@@ -375,6 +377,11 @@ class CameraStreamPool:
                 cls._instance._grabbers: Dict[str, BaseFrameGrabber] = {}
                 cls._instance._sources: Dict[str, str] = {}
                 cls._instance._names: Dict[str, str] = {}
+                cls._instance._detections: Dict[str, dict] = {}
+                cls._instance._recent_plates: Dict[str, list] = {}
+                cls._instance._ai_threads: Dict[str, threading.Thread] = {}
+                cls._instance._ai_stop_flags: Dict[str, threading.Event] = {}
+                cls._instance._last_demand: Dict[str, float] = {}
                 cls._instance._pool_lock = threading.Lock()
         return cls._instance
 
@@ -382,9 +389,17 @@ class CameraStreamPool:
         """Registers a camera source into the pool."""
         norm_source = normalize_stream_source(stream_url)
         with self._pool_lock:
+            existing_source = self._sources.get(camera_id)
             self._sources[camera_id] = norm_source
             self._names[camera_id] = name or camera_id
-            # If source changed, stop existing grabber
+            if existing_source == norm_source:
+                return
+            # Source changed: stop existing grabber and AI worker
+            stop_ev = self._ai_stop_flags.pop(camera_id, None)
+            if stop_ev:
+                stop_ev.set()
+            self._ai_threads.pop(camera_id, None)
+            self._detections.pop(camera_id, None)
             existing = self._grabbers.get(camera_id)
             if existing:
                 try:
@@ -398,6 +413,13 @@ class CameraStreamPool:
         with self._pool_lock:
             self._sources.pop(camera_id, None)
             self._names.pop(camera_id, None)
+            self._detections.pop(camera_id, None)
+            self._recent_plates.pop(camera_id, None)
+            self._last_demand.pop(camera_id, None)
+            stop_ev = self._ai_stop_flags.pop(camera_id, None)
+            if stop_ev:
+                stop_ev.set()
+            self._ai_threads.pop(camera_id, None)
             grabber = self._grabbers.pop(camera_id, None)
             if grabber:
                 try:
@@ -433,15 +455,172 @@ class CameraStreamPool:
         if grabber and grabber.is_opened():
             ret, frame, capture_time = grabber.read()
             if ret and frame is not None:
+                self._ensure_ai_worker(camera_id)
                 return True, frame, capture_time
 
         # Fallback HUD frame
         fallback = generate_fallback_frame(name, "CONNECTING / RTSP SEARCH...")
         return False, fallback, time.time()
 
-    def get_frame_jpeg_bytes(self, camera_id: str, quality: int = 75) -> bytes:
+    def _ensure_ai_worker(self, camera_id: str) -> None:
+        """Lazily starts a per-camera ANPR scanning thread when stream frames are demanded."""
+        with self._pool_lock:
+            self._last_demand[camera_id] = time.time()
+            existing = self._ai_threads.get(camera_id)
+            if existing and existing.is_alive():
+                return
+            stop_ev = threading.Event()
+            self._ai_stop_flags[camera_id] = stop_ev
+            t = threading.Thread(
+                target=self._ai_scan_loop,
+                args=(camera_id, stop_ev),
+                name=f"StreamANPR-{camera_id}",
+                daemon=True,
+            )
+            self._ai_threads[camera_id] = t
+            t.start()
+
+    def _ai_scan_loop(self, camera_id: str, stop_ev: threading.Event) -> None:
+        """Runs throttled YOLO vehicle/plate detection + OCR on live stream snapshots."""
+        tracker = None
+        try:
+            from backend.vision.tracker import CameraVisionTracker, VirtualEntryLine
+            if settings.WEIGHTS_PATH.exists():
+                tracker = CameraVisionTracker(
+                    camera_id=camera_id,
+                    weights_path=settings.WEIGHTS_PATH,
+                    conf_threshold=settings.DETECTION_CONF_THRESHOLD,
+                    device="cpu",
+                    enable_ocr=True,
+                    imgsz=640,
+                    ocr_min_interval=0.15,
+                )
+        except Exception as e:
+            logger.warning(f"Failed to initialize live ANPR tracker for {camera_id}: {e}")
+            return
+
+        if tracker is None:
+            return
+
+        frame_idx = 0
+        while not stop_ev.is_set():
+            with self._pool_lock:
+                last_req = self._last_demand.get(camera_id, 0.0)
+                grabber = self._grabbers.get(camera_id)
+
+            # Stop scanning if no client has requested frames for 25 seconds
+            if time.time() - last_req > 25.0 or grabber is None or not grabber.is_opened():
+                break
+
+            ret, frame, _ = grabber.read()
+            if not ret or frame is None:
+                time.sleep(0.1)
+                continue
+
+            h, w = frame.shape[:2]
+            if tracker.entry_line is None or (tracker.entry_line.p2 == (640, 360) and w != 640):
+                line_y = int(h * 0.72)
+                tracker.entry_line = VirtualEntryLine((int(w * 0.08), line_y), (int(w * 0.92), line_y), "INBOUND")
+
+            frame_idx += 1
+            try:
+                snapshot = capture_frame_snapshot(frame, camera_id, frame_idx, source="live")
+                results = tracker.process_snapshot(snapshot)
+                now_ts = time.time()
+                plates = results.get("plates", [])
+                vehicles = results.get("vehicles", [])
+
+                with self._pool_lock:
+                    self._detections[camera_id] = {
+                        "ai_ready": True,
+                        "vehicles": vehicles,
+                        "plates": plates,
+                        "updated_at": now_ts,
+                    }
+                    recent = self._recent_plates.setdefault(camera_id, [])
+                    for p in plates:
+                        plate_txt = p.get("resolved")
+                        if plate_txt:
+                            existing_idx = next(
+                                (i for i, item in enumerate(recent) if item["plate"] == plate_txt),
+                                None,
+                            )
+                            entry = {
+                                "plate": plate_txt,
+                                "conf": round(float(p.get("conf") or 0.0), 2),
+                                "is_valid": bool(p.get("is_valid")),
+                                "is_latched": bool(p.get("is_latched")),
+                                "seen_at": time.strftime("%H:%M:%S"),
+                            }
+                            if existing_idx is not None:
+                                recent[existing_idx] = entry
+                            else:
+                                recent.insert(0, entry)
+                    del recent[10:]
+            except Exception as e:
+                logger.debug(f"Live ANPR scan error on {camera_id}: {e}")
+
+            time.sleep(0.22)
+
+        with self._pool_lock:
+            self._ai_threads.pop(camera_id, None)
+
+    def _annotate_frame(self, frame: np.ndarray, camera_id: str) -> np.ndarray:
+        """Draws real-time YOLO vehicle/plate bounding boxes and OCR text onto a copy."""
+        with self._pool_lock:
+            det = self._detections.get(camera_id)
+
+        out = frame.copy()
+        h, w = out.shape[:2]
+
+        # Draw virtual entry line
+        line_y = int(h * 0.72)
+        cv2.line(out, (int(w * 0.08), line_y), (int(w * 0.92), line_y), (16, 185, 129), 2)
+
+        if not det or (time.time() - det.get("updated_at", 0.0) > 2.5):
+            return out
+
+        for veh in det.get("vehicles", []):
+            x1, y1, x2, y2 = [int(v) for v in veh["box"]]
+            plate_txt = veh.get("plate")
+            color = (16, 185, 129) if veh.get("is_latched") else (248, 189, 56)
+            cv2.rectangle(out, (x1, y1), (x2, y2), color, 2)
+            label = f"#{veh.get('track_id')} {plate_txt}" if plate_txt else f"VEH #{veh.get('track_id')} {int(veh.get('conf', 0)*100)}%"
+            cv2.rectangle(out, (x1, max(0, y1 - 22)), (min(w, x1 + max(130, len(label) * 9)), y1), color, -1)
+            cv2.putText(out, label, (x1 + 4, max(14, y1 - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (10, 15, 28), 2, cv2.LINE_AA)
+
+        for plate in det.get("plates", []):
+            px1, py1, px2, py2 = [int(v) for v in plate["box"]]
+            resolved = plate.get("resolved")
+            p_color = (16, 185, 129) if plate.get("is_latched") else (0, 215, 255)
+            cv2.rectangle(out, (px1, py1), (px2, py2), p_color, 2)
+            p_label = f"{resolved} ({int(plate.get('conf', 0)*100)}%)" if resolved else f"PLATE {int(plate.get('conf', 0)*100)}%"
+            if plate.get("is_latched"):
+                p_label = f"{resolved} [LOCKED]"
+            cv2.rectangle(out, (px1, max(0, py1 - 20)), (min(w, px1 + max(120, len(p_label) * 9)), py1), p_color, -1)
+            cv2.putText(out, p_label, (px1 + 4, max(13, py1 - 5)), cv2.FONT_HERSHEY_SIMPLEX, 0.48, (10, 15, 28), 2, cv2.LINE_AA)
+
+        return out
+
+    def get_camera_detections(self, camera_id: str) -> dict:
+        """Returns latest ANPR detections and recent scanned plates for a camera."""
+        with self._pool_lock:
+            det = self._detections.get(camera_id, {})
+            recent = list(self._recent_plates.get(camera_id, []))
+        return {
+            "camera_id": camera_id,
+            "ai_ready": bool(det.get("ai_ready", False)),
+            "vehicles_count": len(det.get("vehicles", [])),
+            "plates": det.get("plates", []),
+            "recent_plates": recent,
+            "updated_at": det.get("updated_at"),
+        }
+
+    def get_frame_jpeg_bytes(self, camera_id: str, quality: int = 75, annotate: bool = True) -> bytes:
         """Encodes latest frame to JPEG bytes for HTTP responses."""
-        _, frame, _ = self.get_latest_frame(camera_id)
+        has_live, frame, _ = self.get_latest_frame(camera_id)
+        if has_live and annotate:
+            frame = self._annotate_frame(frame, camera_id)
         ret, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, quality])
         if ret:
             return buf.tobytes()

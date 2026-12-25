@@ -217,6 +217,15 @@ def ping_camera_node(
     return result
 
 
+@router.get("/{camera_id}/detections")
+def get_camera_detections(camera_id: str, db: Session = Depends(get_db)):
+    """Returns latest live ANPR vehicle/plate detections and recent scanned plates for a camera."""
+    cam = db.query(Camera).filter(Camera.id == camera_id).first()
+    if not cam:
+        raise HTTPException(status_code=404, detail=f"Camera with ID '{camera_id}' not found")
+    return camera_stream_pool.get_camera_detections(camera_id)
+
+
 @router.get("/{camera_id}/frame")
 def get_camera_live_frame(camera_id: str, db: Session = Depends(get_db)):
     """
