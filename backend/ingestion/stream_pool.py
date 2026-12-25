@@ -489,11 +489,12 @@ class CameraStreamPool:
                 tracker = CameraVisionTracker(
                     camera_id=camera_id,
                     weights_path=settings.WEIGHTS_PATH,
-                    conf_threshold=settings.DETECTION_CONF_THRESHOLD,
+                    conf_threshold=min(settings.DETECTION_CONF_THRESHOLD, 0.22),
                     device="cpu",
                     enable_ocr=True,
-                    imgsz=640,
-                    ocr_min_interval=0.15,
+                    imgsz=960,
+                    ocr_min_interval=0.12,
+                    enable_central_zoom=True,
                 )
         except Exception as e:
             logger.warning(f"Failed to initialize live ANPR tracker for {camera_id}: {e}")

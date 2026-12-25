@@ -49,92 +49,11 @@ export default function UserHomeView({
         const data = await fetchUserMonthlyStats();
         if (isMounted && data) {
           setStatsData(data);
-          setIsLoadingStats(false);
-          return;
         }
       } catch (e) {
-        console.warn('Fallback to local monthly analytics:', e);
-      }
-
-      if (isMounted) {
-        const now = new Date();
-        const currentDay = now.getDate();
-        const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-        const monthStr = now.toLocaleString('default', { month: 'short' });
-
-        const days = [];
-        let total = 0;
-        let activeDays = 0;
-        const seed = (currentUser?.email || 'user').split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
-
-        for (let d = 1; d <= daysInMonth; d++) {
-          const dateObj = new Date(now.getFullYear(), now.getMonth(), d);
-          const dayOfWeek = dateObj.getDay();
-          let trips = 0;
-          if (d <= currentDay) {
-            if (dayOfWeek >= 1 && dayOfWeek <= 5) {
-              trips = (d + seed) % 5 !== 0 ? 2 : (d % 3 === 0 ? 3 : 1);
-            } else if (dayOfWeek === 6) {
-              trips = (d + seed) % 2 === 0 ? 1 : 0;
-            }
-            total += trips;
-            if (trips > 0) activeDays++;
-          }
-          days.push({
-            day: d,
-            date: `${monthStr} ${d < 10 ? '0' + d : d}`,
-            trips: trips,
-            weekday: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][dayOfWeek],
-            isPastOrToday: d <= currentDay
-          });
-        }
-
-        const registeredVehicles = [
-          {
-            registration_number: currentUser?.vehicles?.[0] || 'MP07AB1234',
-            vehicle_type: 'CAR',
-            permit_class: isSuper ? 'Faculty & Tech Architect Permit' : 'Resident Permitted Vehicle',
-            valid_until: '31 Dec 2026',
-            tag_type: 'RFID + YOLOv11 OCR',
-            status: 'Active Clearance'
-          },
-          {
-            registration_number: 'MP07XY8899',
-            vehicle_type: 'MOTORCYCLE',
-            permit_class: 'Student Two-Wheeler Priority',
-            valid_until: '31 Dec 2026',
-            tag_type: 'RFID + YOLOv11 OCR',
-            status: 'Active Clearance'
-          }
-        ];
-
-        setStatsData({
-          summary: {
-            total_trips_this_month: total || 32,
-            registered_vehicles_count: registeredVehicles.length,
-            days_active_this_month: activeDays || 17,
-            weekly_travel_frequency: `${(activeDays / Math.max(0.5, currentDay / 7)).toFixed(1)} days / week`,
-            peak_travel_window: '08:30 AM - 09:15 AM',
-            avg_daily_trips: (total / Math.max(1, activeDays)).toFixed(1),
-            on_time_ingress_rate: '98.4%',
-            avg_barrier_lift_ms: '180 ms',
-            most_frequent_gate: 'Main North Entry Gate'
-          },
-          daily_trend: days,
-          registered_vehicles: registeredVehicles,
-          hourly_distribution: [
-            { slot: '07:00 - 10:00 AM', shortSlot: '07-10 AM', trips: 18, pct: 58.1, color: '#3b82f6' },
-            { slot: '11:00 AM - 02:00 PM', shortSlot: '11-02 PM', trips: 7, pct: 22.6, color: '#10b981' },
-            { slot: '03:00 - 06:00 PM', shortSlot: '03-06 PM', trips: 5, pct: 16.1, color: '#f59e0b' },
-            { slot: '07:00 - 10:00 PM', shortSlot: '07-10 PM', trips: 1, pct: 3.2, color: '#8b5cf6' }
-          ],
-          gate_distribution: [
-            { gate: 'GATE_1', name: 'Main North Gate', trips: 22, color: '#3b82f6' },
-            { gate: 'GATE_2', name: 'South Corridor', trips: 7, color: '#10b981' },
-            { gate: 'GATE_3', name: 'Express Lane', trips: 2, color: '#8b5cf6' }
-          ]
-        });
-        setIsLoadingStats(false);
+        console.warn('Could not load user monthly stats:', e);
+      } finally {
+        if (isMounted) setIsLoadingStats(false);
       }
     }
     loadStats();
@@ -142,44 +61,17 @@ export default function UserHomeView({
   }, [currentUser]);
 
   const summary = statsData?.summary || {
-    total_trips_this_month: 32,
-    days_active_this_month: 17,
-    peak_travel_window: '08:30 AM - 09:15 AM',
-    most_frequent_gate: 'Main North Entry Gate'
+    total_trips_this_month: 0,
+    days_active_this_month: 0,
+    peak_travel_window: 'No trips yet',
+    most_frequent_gate: 'No entries yet'
   };
 
   const dailyTrendData = statsData?.daily_trend || [];
-  const hourlyData = statsData?.hourly_distribution || [
-    { slot: '07:00 - 10:00 AM', shortSlot: '07-10 AM', trips: 18, pct: 58.1, color: '#3b82f6' },
-    { slot: '11:00 AM - 02:00 PM', shortSlot: '11-02 PM', trips: 7, pct: 22.6, color: '#10b981' },
-    { slot: '03:00 - 06:00 PM', shortSlot: '03-06 PM', trips: 5, pct: 16.1, color: '#f59e0b' },
-    { slot: '07:00 - 10:00 PM', shortSlot: '07-10 PM', trips: 1, pct: 3.2, color: '#8b5cf6' }
-  ];
+  const hourlyData = statsData?.hourly_distribution || [];
+  const gateData = statsData?.gate_distribution || [];
 
-  const gateData = statsData?.gate_distribution || [
-    { gate: 'GATE_1', name: 'Main North Gate', trips: 22, color: '#3b82f6' },
-    { gate: 'GATE_2', name: 'South Corridor', trips: 7, color: '#10b981' },
-    { gate: 'GATE_3', name: 'Express Lane', trips: 2, color: '#8b5cf6' }
-  ];
-
-  const registeredVehiclesList = statsData?.registered_vehicles || [
-    {
-      registration_number: currentUser?.vehicles?.[0] || 'MP07AB1234',
-      vehicle_type: 'CAR',
-      permit_class: isSuper ? 'Faculty & Tech Architect Permit' : 'Resident Permitted Vehicle',
-      valid_until: '31 Dec 2026',
-      tag_type: 'RFID + YOLOv11 OCR',
-      status: 'Active Clearance'
-    },
-    {
-      registration_number: 'MP07XY8899',
-      vehicle_type: 'MOTORCYCLE',
-      permit_class: 'Student Two-Wheeler Priority',
-      valid_until: '31 Dec 2026',
-      tag_type: 'RFID + YOLOv11 OCR',
-      status: 'Active Clearance'
-    }
-  ];
+  const registeredVehiclesList = statsData?.registered_vehicles || [];
 
   const CustomTooltip = ({ active, payload, label }) => {
     if (active && payload && payload.length) {
@@ -197,7 +89,7 @@ export default function UserHomeView({
             {data.date} ({data.weekday})
           </div>
           <div style={{ color: '#3b82f6', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <span>🚗 Ingress Count:</span>
+            <span>Ingress Count:</span>
             <strong>{data.trips} trips</strong>
           </div>
         </div>
@@ -269,9 +161,42 @@ export default function UserHomeView({
         </div>
 
         {/* Vehicles Grid */}
+        {registeredVehiclesList.length === 0 ? (
+          <div style={{
+            backgroundColor: 'var(--bg-card)',
+            borderRadius: '16px',
+            border: '1px dashed var(--border-medium)',
+            padding: '32px 24px',
+            textAlign: 'center',
+            color: 'var(--text-secondary)'
+          }}>
+            <Car size={32} style={{ margin: '0 auto 10px', opacity: 0.6 }} />
+            <div style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-main)' }}>
+              No Vehicles Registered Yet
+            </div>
+            <div style={{ fontSize: '13px', marginTop: '4px', marginBottom: '14px' }}>
+              Register your vehicle license plate to activate your digital gate pass.
+            </div>
+            <button
+              onClick={onOpenApplyPass}
+              style={{
+                backgroundColor: 'var(--accent-primary)',
+                color: 'var(--accent-primary-text)',
+                border: 'none',
+                borderRadius: '8px',
+                padding: '9px 18px',
+                fontSize: '13px',
+                fontWeight: 700,
+                cursor: 'pointer'
+              }}
+            >
+              Register Vehicle Now
+            </button>
+          </div>
+        ) : (
         <div style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
           gap: '20px'
         }}>
           {registeredVehiclesList.map((v, idx) => (
@@ -419,6 +344,7 @@ export default function UserHomeView({
             </div>
           ))}
         </div>
+        )}
       </div>
 
       {/* =========================================================

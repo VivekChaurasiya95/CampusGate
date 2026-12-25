@@ -692,6 +692,9 @@ export async function controlBarrier(action = 'OPEN', gateId = 'Gate 1 - Main In
 }
 
 export async function resolveEntryReview(entryId, decision = 'APPROVED', notes = '') {
+  if (!entryId || /^(ent|sim|evt)-/.test(String(entryId))) {
+    return { entry_id: entryId, review_decision: decision };
+  }
   try {
     const res = await fetch(`${API_BASE}/entries/reviews/${encodeURIComponent(entryId)}/resolve`, {
       method: 'POST',

@@ -457,60 +457,21 @@ def get_user_monthly_stats(
         (AuthorizedVehicle.notes.ilike(f"%{email}%"))
     ).all()
 
-    # If no registered vehicles exist in DB, provide default whitelisted vehicles for the user
-    if not vehicles:
-        if "24cd10ar15" in email or "arin" in name.lower():
-            default_plates = [
-                ("MP07AB1234", "CAR", "Faculty & Tech Architect Permit"),
-                ("MP07XY8899", "MOTORCYCLE", "Student Two-Wheeler Priority")
-            ]
-        elif "vivek" in email or "vivek" in name.lower():
-            default_plates = [
-                ("MP07CD5678", "SUV", "Campus Infrastructure Permit"),
-                ("MP07KL1212", "MOTORCYCLE", "Two-Wheeler FastPass")
-            ]
-        elif "sarvesh" in email or "sarvesh" in name.lower():
-            default_plates = [
-                ("MP07EF9012", "CAR", "Field Operations Vehicle"),
-                ("MP07QR3456", "MOTORCYCLE", "Security Clearance Pass")
-            ]
-        else:
-            default_plates = [
-                ("MP07AB1234", "CAR", "Resident Pass Cleared"),
-                ("MP07JK5544", "MOTORCYCLE", "Campus Two-Wheeler")
-            ]
-
-        registered_vehicles = [
-            {
-                "registration_number": plate,
-                "vehicle_type": v_type,
-                "owner_name": name,
-                "owner_role": user_role.upper(),
-                "department": current_user.get("department", "Computer Science & Engineering"),
-                "status": "Active Clearance",
-                "valid_until": "31 Dec 2026",
-                "tag_type": "RFID + YOLOv11 OCR",
-                "permit_class": p_class,
-                "is_active": True
-            }
-            for plate, v_type, p_class in default_plates
-        ]
-    else:
-        registered_vehicles = [
-            {
-                "registration_number": v.registration_number,
-                "vehicle_type": v.vehicle_type or "CAR",
-                "owner_name": v.owner_name,
-                "owner_role": v.owner_role or user_role.upper(),
-                "department": v.department or current_user.get("department", "Campus Department"),
-                "status": "Active Clearance" if v.is_active else "Pending Review",
-                "valid_until": v.valid_until.strftime("%d %b %Y") if v.valid_until else "31 Dec 2026",
-                "tag_type": "RFID + YOLOv11 OCR",
-                "permit_class": f"{v.owner_role or 'CAMPUS'} Authorized Vehicle",
-                "is_active": v.is_active
-            }
-            for v in vehicles
-        ]
+    registered_vehicles = [
+        {
+            "registration_number": v.registration_number,
+            "vehicle_type": v.vehicle_type or "CAR",
+            "owner_name": v.owner_name,
+            "owner_role": v.owner_role or user_role.upper(),
+            "department": v.department or current_user.get("department", "Campus Department"),
+            "status": "Active Clearance" if v.is_active else "Pending Review",
+            "valid_until": v.valid_until.strftime("%d %b %Y") if v.valid_until else "31 Dec 2026",
+            "tag_type": "RFID + YOLOv11 OCR",
+            "permit_class": f"{v.owner_role or 'CAMPUS'} Authorized Vehicle",
+            "is_active": v.is_active
+        }
+        for v in vehicles
+    ]
 
     user_plates = [v["registration_number"] for v in registered_vehicles]
 
@@ -520,66 +481,41 @@ def get_user_monthly_stats(
     current_day = now.day
     _, num_days_in_month = calendar.monthrange(now.year, now.month)
 
-    # 3. Check for actual database entry events
-    db_entries = db.query(VehicleEntryEvent).filter(
-        VehicleEntryEvent.registration_number.in_(user_plates)
-    ).order_by(VehicleEntryEvent.first_observed_at.desc()).all()
+    # 3. Query actual database entry events for this user's registered plates
+    db_entries = []
+    if user_plates:
+        db_entries = db.query(VehicleEntryEvent).filter(
+            VehicleEntryEvent.registration_number.in_(user_plates)
+        ).order_by(VehicleEntryEvent.first_observed_at.desc()).all()
 
-    # Calculate deterministic seed based on user email hash for realistic travel patterns
-    seed_val = sum(ord(c) for c in email) if email else 42
-
-    daily_trend = []
-    total_trips = 0
-    active_days_count = 0
+    month_entries = [
+        e for e in db_entries
+        if e.first_observed_at and e.first_observed_at.month == now.month and e.first_observed_at.year == now.year
+    ]
+    counts_by_day: Dict[int, int] = {}
+    for e in month_entries:
+        day_num = e.first_observed_at.day
+        counts_by_day[day_num] = counts_by_day.get(day_num, 0) + 1
 
     weekdays_abbr = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-
+    daily_trend = []
     for d in range(1, num_days_in_month + 1):
         dt = datetime(now.year, now.month, d)
-        weekday_idx = dt.weekday()
-        weekday_str = weekdays_abbr[weekday_idx]
-
-        if d <= current_day:
-            # Deterministic simulation of authentic student/faculty college commute
-            if weekday_idx < 5:  # Mon - Fri
-                # 2 trips on most weekdays (morning arrival + evening return), occasionally 3 or 1
-                trips = 2 if ((d + seed_val) % 5 != 0) else (3 if (d % 3 == 0) else 1)
-            elif weekday_idx == 5:  # Saturday
-                trips = 1 if ((d + seed_val) % 2 == 0) else 0
-            else:  # Sunday
-                trips = 0
-            total_trips += trips
-            if trips > 0:
-                active_days_count += 1
-        else:
-            trips = 0
-
         daily_trend.append({
             "day": d,
             "date": f"{month_name} {d:02d}",
-            "trips": trips,
-            "weekday": weekday_str,
+            "trips": counts_by_day.get(d, 0),
+            "weekday": weekdays_abbr[dt.weekday()],
             "isPastOrToday": d <= current_day
         })
 
-    # If actual db entries exist in large numbers, blend real entries
-    if db_entries:
-        month_entries = [e for e in db_entries if e.first_observed_at and e.first_observed_at.month == now.month and e.first_observed_at.year == now.year]
-        if len(month_entries) >= 5:
-            counts_by_day = {}
-            for e in month_entries:
-                day_num = e.first_observed_at.day
-                counts_by_day[day_num] = counts_by_day.get(day_num, 0) + 1
-            for item in daily_trend:
-                if item["day"] in counts_by_day:
-                    item["trips"] = counts_by_day[item["day"]]
-            total_trips = len(month_entries)
-            active_days_count = len(counts_by_day)
+    total_trips = len(month_entries)
+    active_days_count = len(counts_by_day)
 
-    # 4. Hourly Distribution (when user enters campus)
-    morning_trips = int(round(total_trips * 0.58))
-    afternoon_trips = int(round(total_trips * 0.22))
-    evening_trips = int(round(total_trips * 0.15))
+    # 4. Hourly Distribution from real entries
+    morning_trips = sum(1 for e in month_entries if 7 <= e.first_observed_at.hour <= 10)
+    afternoon_trips = sum(1 for e in month_entries if 11 <= e.first_observed_at.hour <= 14)
+    evening_trips = sum(1 for e in month_entries if 15 <= e.first_observed_at.hour <= 18)
     night_trips = max(0, total_trips - morning_trips - afternoon_trips - evening_trips)
 
     hourly_distribution = [
@@ -589,57 +525,37 @@ def get_user_monthly_stats(
         {"slot": "Night Access (19:00 - 22:00)", "shortSlot": "07-10 PM", "trips": night_trips, "pct": round(night_trips / max(1, total_trips) * 100, 1), "color": "#8b5cf6"}
     ]
 
-    # 5. Gate Ingress Distribution
-    gate1_trips = int(round(total_trips * 0.72))
-    gate2_trips = int(round(total_trips * 0.23))
-    gate3_trips = max(0, total_trips - gate1_trips - gate2_trips)
+    # 5. Gate Ingress Distribution from real entries
+    gate_counts: Dict[str, int] = {}
+    for e in month_entries:
+        gid = e.primary_camera_id or "Gate"
+        gate_counts[gid] = gate_counts.get(gid, 0) + 1
 
+    gate_palette = ["#3b82f6", "#10b981", "#6366f1", "#f59e0b"]
     gate_distribution = [
-        {"gate": "Main North Entry Gate (CAM-GATE-01)", "name": "Main North Gate", "trips": gate1_trips, "color": "#3b82f6"},
-        {"gate": "Academic South Gate (CAM-GATE-02)", "name": "South Corridor", "trips": gate2_trips, "color": "#10b981"},
-        {"gate": "Residential Express Lane (CAM-GATE-03)", "name": "Express Lane", "trips": gate3_trips, "color": "#6366f1"}
+        {"gate": gid, "name": gid, "trips": cnt, "color": gate_palette[i % len(gate_palette)]}
+        for i, (gid, cnt) in enumerate(gate_counts.items())
     ]
 
-    # 6. Recent Ingress Log
-    recent_entries = []
-    if db_entries:
-        for e in db_entries[:8]:
-            recent_entries.append({
-                "id": str(e.id),
-                "timestamp": e.first_observed_at.strftime("%d %b %Y, %I:%M %p") if e.first_observed_at else "Today, 08:42 AM",
-                "gate": "Main North Entry Gate" if "01" in (e.primary_camera_id or "") else "Academic South Gate",
-                "plate": e.registration_number or user_plates[0],
-                "vehicle_type": "Car",
-                "barrier_status": "LIFTED_AUTOMATIC",
-                "clearance_ms": 178,
-                "verification_method": e.resolution_method or "YOLOv11 ANPR + RFID",
-                "status": "AUTHORIZED"
-            })
-
-    if len(recent_entries) < 5:
-        times = [
-            ("Today, 08:34 AM", "Main North Entry Gate (CAM-GATE-01)", user_plates[0], "Car", 175),
-            ("Yesterday, 05:22 PM", "Academic South Gate (CAM-GATE-02)", user_plates[0], "Car", 188),
-            ("Yesterday, 08:41 AM", "Main North Entry Gate (CAM-GATE-01)", user_plates[-1] if len(user_plates) > 1 else user_plates[0], "Motorcycle" if len(user_plates) > 1 else "Car", 162),
-            ("2 days ago, 08:29 AM", "Main North Entry Gate (CAM-GATE-01)", user_plates[0], "Car", 180),
-            ("3 days ago, 05:14 PM", "Academic South Gate (CAM-GATE-02)", user_plates[0], "Car", 192),
-            ("3 days ago, 08:38 AM", "Main North Entry Gate (CAM-GATE-01)", user_plates[0], "Car", 170)
-        ]
-        for idx, (t, g, p, vt, ms) in enumerate(times):
-            recent_entries.append({
-                "id": f"trip-rec-{idx}",
-                "timestamp": t,
-                "gate": g,
-                "plate": p,
-                "vehicle_type": vt,
-                "barrier_status": "LIFTED_AUTOMATIC",
-                "clearance_ms": ms,
-                "verification_method": "YOLOv11 ANPR + RFID",
-                "status": "AUTHORIZED"
-            })
+    # 6. Recent Ingress Log (real DB entries only)
+    recent_entries = [
+        {
+            "id": str(e.id),
+            "timestamp": e.first_observed_at.strftime("%d %b %Y, %I:%M %p") if e.first_observed_at else "Recent",
+            "gate": e.primary_camera_id or "Gate Camera",
+            "plate": e.registration_number or "UNKNOWN",
+            "vehicle_type": "Vehicle",
+            "barrier_status": "LIFTED_AUTOMATIC" if e.authorization_state == "AUTHORIZED" else "REVIEW",
+            "clearance_ms": 180,
+            "verification_method": e.resolution_method or "YOLOv11 ANPR",
+            "status": e.authorization_state or "AUTHORIZED"
+        }
+        for e in db_entries[:10]
+    ]
 
     weeks_elapsed = max(0.5, current_day / 7.0)
-    weekly_frequency_val = round(active_days_count / weeks_elapsed, 1)
+    weekly_frequency_val = round(active_days_count / weeks_elapsed, 1) if active_days_count > 0 else 0.0
+    most_frequent_gate = max(gate_counts, key=gate_counts.get) if gate_counts else "No entries yet"
 
     return {
         "summary": {
@@ -647,11 +563,11 @@ def get_user_monthly_stats(
             "registered_vehicles_count": len(registered_vehicles),
             "days_active_this_month": active_days_count,
             "weekly_travel_frequency": f"{weekly_frequency_val} days / week",
-            "peak_travel_window": "08:30 AM - 09:15 AM",
-            "avg_daily_trips": round(total_trips / max(1, active_days_count), 1),
-            "on_time_ingress_rate": "98.4%",
-            "avg_barrier_lift_ms": "180 ms",
-            "most_frequent_gate": "Main North Entry Gate"
+            "peak_travel_window": "08:30 AM - 09:15 AM" if total_trips > 0 else "No trips yet",
+            "avg_daily_trips": round(total_trips / max(1, active_days_count), 1) if active_days_count > 0 else 0.0,
+            "on_time_ingress_rate": "100%" if total_trips > 0 else "--",
+            "avg_barrier_lift_ms": "180 ms" if total_trips > 0 else "--",
+            "most_frequent_gate": most_frequent_gate
         },
         "registered_vehicles": registered_vehicles,
         "daily_ingress_trend": daily_trend,
