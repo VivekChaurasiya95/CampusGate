@@ -492,12 +492,14 @@ class CameraStreamPool:
                     conf_threshold=min(settings.DETECTION_CONF_THRESHOLD, 0.22),
                     device="cpu",
                     enable_ocr=True,
-                    imgsz=960,
-                    ocr_min_interval=0.12,
+                    imgsz=640,
+                    ocr_min_interval=0.15,
                     enable_central_zoom=True,
                 )
         except Exception as e:
             logger.warning(f"Failed to initialize live ANPR tracker for {camera_id}: {e}")
+            with self._pool_lock:
+                self._detections[camera_id] = {"ai_ready": False, "error": str(e), "vehicles": [], "plates": [], "updated_at": time.time()}
             return
 
         if tracker is None:
@@ -525,15 +527,18 @@ class CameraStreamPool:
 
             frame_idx += 1
             try:
+                t_start = time.time()
                 snapshot = capture_frame_snapshot(frame, camera_id, frame_idx, source="live")
                 results = tracker.process_snapshot(snapshot)
                 now_ts = time.time()
+                inference_ms = round((now_ts - t_start) * 1000, 1)
                 plates = results.get("plates", [])
                 vehicles = results.get("vehicles", [])
 
                 with self._pool_lock:
                     self._detections[camera_id] = {
                         "ai_ready": True,
+                        "inference_ms": inference_ms,
                         "vehicles": vehicles,
                         "plates": plates,
                         "updated_at": now_ts,
@@ -578,7 +583,7 @@ class CameraStreamPool:
         line_y = int(h * 0.72)
         cv2.line(out, (int(w * 0.08), line_y), (int(w * 0.92), line_y), (16, 185, 129), 2)
 
-        if not det or (time.time() - det.get("updated_at", 0.0) > 2.5):
+        if not det or (time.time() - det.get("updated_at", 0.0) > 6.0):
             return out
 
         for veh in det.get("vehicles", []):
@@ -611,6 +616,8 @@ class CameraStreamPool:
         return {
             "camera_id": camera_id,
             "ai_ready": bool(det.get("ai_ready", False)),
+            "inference_ms": det.get("inference_ms"),
+            "error": det.get("error"),
             "vehicles_count": len(det.get("vehicles", [])),
             "plates": det.get("plates", []),
             "recent_plates": recent,
