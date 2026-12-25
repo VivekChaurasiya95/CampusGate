@@ -113,15 +113,15 @@ def test_oauth_google_get_no_code():
 
 
 def test_user_monthly_stats_endpoint():
-    """Verify that /api/auth/me/stats calculates travel frequency, vehicles and charts data."""
+    """Verify /api/auth/me/stats returns real DB vehicles (never random plates) and real stats."""
     from backend.api.auth import get_user_monthly_stats
     from backend.core.database import SessionLocal
     db = SessionLocal()
     try:
         data = get_user_monthly_stats(
             current_user={
-                "name": "Arin Gupta",
-                "email": "24cd10ar15@mitsgwl.ac.in",
+                "name": "Unregistered Test User",
+                "email": "unregistered_test@example.com",
                 "role": "user",
                 "department": "Computer Science & Engineering"
             },
@@ -133,9 +133,9 @@ def test_user_monthly_stats_endpoint():
         assert "hourly_distribution" in data
         assert "gate_distribution" in data
         assert "recent_entries" in data
-        assert len(data["registered_vehicles"]) >= 1
+        assert data["registered_vehicles"] == []
+        assert data["summary"]["registered_vehicles_count"] == 0
+        assert data["summary"]["total_trips_this_month"] == 0
         assert len(data["daily_ingress_trend"]) >= 28
-        assert data["summary"]["total_trips_this_month"] >= 1
-        assert "weekly_travel_frequency" in data["summary"]
     finally:
         db.close()

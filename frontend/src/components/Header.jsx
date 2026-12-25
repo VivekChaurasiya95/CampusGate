@@ -14,7 +14,8 @@ import {
   LogOut,
   ChevronDown,
   QrCode,
-  Car
+  Car,
+  Menu
 } from 'lucide-react';
 
 export default function Header({
@@ -26,7 +27,8 @@ export default function Header({
   theme,
   toggleTheme,
   onNavigateHome,
-  onNavigateProfile
+  onNavigateProfile,
+  onToggleMobileMenu
 }) {
   const [currentTime, setCurrentTime] = useState('');
   const [searchValue, setSearchValue] = useState('');
@@ -62,7 +64,7 @@ export default function Header({
   const isSuper = currentUser?.is_superadmin || ['24cd10ar15@mitsgwl.ac.in', 'vivekchaurasiya943@gmail.com', 'sarveshsingh8462@gmail.com', 'arin.gupta@mits.ac.in'].includes(currentUser?.email?.toLowerCase());
 
   const roleBadgeMeta = isSuper
-    ? { label: '👑 Superadmin', color: '#d97706', bg: 'rgba(217, 119, 6, 0.12)', border: 'rgba(217, 119, 6, 0.4)', icon: Shield }
+    ? { label: 'Superadmin', color: '#d97706', bg: 'rgba(217, 119, 6, 0.12)', border: 'rgba(217, 119, 6, 0.4)', icon: Shield }
     : ({
         admin: { label: 'Security Admin', color: 'var(--color-crimson)', bg: 'var(--color-crimson-bg)', border: 'var(--color-crimson-border)', icon: Shield },
         guard: { label: 'Gate Officer', color: 'var(--color-amber)', bg: 'var(--color-amber-bg)', border: 'var(--color-amber-border)', icon: ShieldCheck },
@@ -72,7 +74,7 @@ export default function Header({
   const RoleIcon = roleBadgeMeta.icon;
 
   return (
-    <header style={{
+    <header className="cg-header" style={{
       height: '74px',
       backgroundColor: 'var(--bg-surface)',
       borderBottom: '1px solid var(--border-subtle)',
@@ -85,10 +87,31 @@ export default function Header({
       top: 0,
       zIndex: 30
     }}>
+      {/* Mobile Drawer Toggle */}
+      {onToggleMobileMenu && (
+        <button
+          className="cg-mobile-menu-btn"
+          onClick={onToggleMobileMenu}
+          aria-label="Open navigation menu"
+          style={{
+            padding: '8px',
+            borderRadius: '8px',
+            border: '1px solid var(--border-subtle)',
+            backgroundColor: 'var(--bg-card-subtle)',
+            color: 'var(--text-main)',
+            cursor: 'pointer',
+            alignItems: 'center',
+            justifyContent: 'center'
+          }}
+        >
+          <Menu size={18} />
+        </button>
+      )}
+
       {/* Brand & Live Operational Clock */}
       <div
         onClick={onNavigateHome}
-        style={{ display: 'flex', alignItems: 'center', gap: '14px', minWidth: '220px', cursor: onNavigateHome ? 'pointer' : 'default' }}
+        style={{ display: 'flex', alignItems: 'center', gap: '14px', minWidth: 0, cursor: onNavigateHome ? 'pointer' : 'default' }}
         title="CampusGate Home"
       >
         <div>
@@ -121,7 +144,7 @@ export default function Header({
       </div>
 
       {/* Global Search Bar */}
-      <form onSubmit={handleSearchSubmit} style={{ position: 'relative', width: '320px' }}>
+      <form className="cg-hide-mobile" onSubmit={handleSearchSubmit} style={{ position: 'relative', width: '320px' }}>
         <Search size={14} style={{
           position: 'absolute',
           left: '12px',

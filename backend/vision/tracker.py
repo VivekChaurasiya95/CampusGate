@@ -580,7 +580,7 @@ class CameraVisionTracker:
         plates_in_frame: List[Dict[str, Any]] = []
 
         if results.boxes is not None and len(results.boxes) > 0:
-            for box in results.boxes:
+            for box_idx, box in enumerate(results.boxes):
                 cls_id = int(box.cls[0])
                 conf = float(box.conf[0])
                 cls_name = self.model.names.get(cls_id, str(cls_id))
@@ -589,7 +589,7 @@ class CameraVisionTracker:
                 if is_plate_class(cls_id, cls_name):
                     plates_in_frame.append({"box": xyxy, "conf": conf, "source": "FULL_FRAME"})
                 elif is_vehicle_class(cls_id, cls_name):
-                    track_id = int(box.id[0]) if box.id is not None else None
+                    track_id = int(box.id[0]) if box.id is not None else (box_idx + 1)
                     vehicles_in_frame.append({"track_id": track_id, "box": xyxy, "conf": conf})
 
         # Central zoom recovery when full-frame detection found no plates.

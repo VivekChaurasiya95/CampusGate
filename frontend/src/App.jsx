@@ -56,12 +56,24 @@ export default function App() {
   };
 
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isPublicFormRoute, setIsPublicFormRoute] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    const path = window.location.pathname.toLowerCase();
+    return (
+      path === '/register' ||
+      params.get('view') === 'form' ||
+      params.get('action') === 'register' ||
+      params.get('tab') === 'settings'
+    );
+  });
   const [activeTab, setActiveTabState] = useState(() => {
     return localStorage.getItem('campusgate_active_tab') || 'home';
   });
   const setActiveTab = (tab) => {
     localStorage.setItem('campusgate_active_tab', tab);
     setActiveTabState(tab);
+    setIsMobileMenuOpen(false);
   };
   const [selectedVehicle, setSelectedVehicle] = useState(null);
   const [isAddCameraModalOpen, setIsAddCameraModalOpen] = useState(false);
@@ -147,7 +159,8 @@ export default function App() {
 
     if (path === '/developer' || path === '/developers' || params.get('tab') === 'developer') {
       setActiveTab('developer');
-    } else if (params.get('tab') === 'settings' || params.get('view') === 'form' || params.get('action') === 'register') {
+    } else if (path === '/register' || params.get('tab') === 'settings' || params.get('view') === 'form' || params.get('action') === 'register') {
+      setIsPublicFormRoute(true);
       setActiveTab('apply_pass');
     }
   }, []);
@@ -214,25 +227,28 @@ export default function App() {
   }, []);
 
   const handleIncomingLiveEvent = (data) => {
-    const isAuthorized = data.entry_status === 'AUTHORIZED';
+    if (!data || data.type === 'BARRIER_EVENT') return;
+    const isAuthorized = (data.entry_status || data.authorization_state) === 'AUTHORIZED';
+    const plate = data.plate_number || data.plate || 'UNKNOWN';
     const newEntry = {
-      id: data.id || `ent-${Date.now()}`,
-      plate_number: data.plate_number || 'UNKNOWN',
+      id: data.id || data.entry_id || `ent-${Date.now()}`,
+      plate_number: plate,
       confidence: data.confidence || 0.96,
-      entry_status: data.entry_status || (isAuthorized ? 'AUTHORIZED' : 'FLAGGED_UNLISTED'),
+      entry_status: data.entry_status || data.authorization_state || (isAuthorized ? 'AUTHORIZED' : 'FLAGGED_UNLISTED'),
+      identity_status: data.identity_status || 'IDENTIFIED',
       review_reason: data.review_reason || (isAuthorized ? 'Automated Clearance' : 'Manual Guard Check'),
       first_seen_at: data.first_seen_at || new Date().toISOString(),
-      camera_name: data.camera_name || 'Gate 1 - Main Entry',
+      camera_name: data.camera_name || data.camera_id || 'Gate 1 - Main Entry',
       vehicle_type: 'Car',
-      make_model: 'Campus Visitor',
+      make_model: 'Campus Vehicle',
       color: 'Silver',
       owner_name: isAuthorized ? 'Authorized Member' : 'Unregistered Visitor',
-      associated_person: isAuthorized ? 'Campus Faculty' : 'Guest Pass',
-      image_url: '/assets/ChatGPT Image Sep 27, 2026, 11_19_50 AM.png',
+      associated_person: isAuthorized ? 'Campus Member' : 'Guest Pass',
+      image_url: data.image_url || (data.plate_crop_path ? `${API_BASE}/vision/crops/${encodeURIComponent(data.plate_crop_path)}` : null),
       timeline: [
         {
           time: new Date().toLocaleTimeString(),
-          location: 'Gate 1 - Main Entry',
+          location: data.camera_name || data.camera_id || 'Gate 1 - Main Entry',
           action: isAuthorized ? 'Entry Granted' : 'Alert Triggered',
           status: isAuthorized ? 'verified' : 'alert'
         }
@@ -249,7 +265,7 @@ export default function App() {
     }));
 
     showToast(
-      `🚗 ${newEntry.plate_number} detected at Gate 1 — ${newEntry.entry_status}`,
+      `${newEntry.plate_number} detected at ${newEntry.camera_name} — ${newEntry.entry_status}`,
       isAuthorized ? 'success' : 'alert'
     );
   };
@@ -314,6 +330,9 @@ export default function App() {
   };
 
   const handleResolveEvent = async (eventId, action) => {
+    const newAuthState = action === 'ALLOW' ? 'AUTHORIZED' : 'NOT_MATCHED';
+    const newIdentityState = action === 'ALLOW' ? 'IDENTIFIED' : 'UNRESOLVED';
+
     setSecurityEvents(prev => prev.map(e => {
       if (e.id === eventId) {
         return {
@@ -324,12 +343,27 @@ export default function App() {
       }
       return e;
     }));
-    try {
-      await resolveEntryReview(eventId, action === 'ALLOW' ? 'APPROVED' : 'REJECTED');
-    } catch (e) {
-      console.warn('Resolve event failed:', e);
+    setRecentEntries(prev => prev.map(e => {
+      if (e.id === eventId) {
+        return {
+          ...e,
+          entry_status: newAuthState,
+          identity_status: newIdentityState,
+          review_reason: action === 'ALLOW' ? 'Approved by Operator' : 'Rejected by Operator'
+        };
+      }
+      return e;
+    }));
+
+    const isEphemeral = !eventId || /^(ent|sim|evt)-/.test(String(eventId));
+    if (!isEphemeral) {
+      try {
+        await resolveEntryReview(eventId, action === 'ALLOW' ? 'APPROVED' : 'REJECTED');
+      } catch (e) {
+        console.warn('Resolve event failed:', e);
+      }
     }
-    showToast(`Incident #${eventId} resolved: ${action}`, 'success');
+    showToast(`Incident resolved: ${action}`, 'success');
   };
 
   const handleBarrierAction = async (action, plate = null) => {
@@ -360,6 +394,26 @@ export default function App() {
   const isGuardOrAdmin = role === 'guard' || role === 'admin';
   const isAdmin = role === 'admin';
 
+  // Public QR Vehicle Registration Route (accessible on mobile without login)
+  if (!currentUser && isPublicFormRoute) {
+    return (
+      <div style={{ minHeight: '100vh', backgroundColor: 'var(--bg-base)', color: 'var(--text-main)', padding: '20px 14px' }}>
+        <SettingsView
+          vehicles={registeredVehicles}
+          onAddVehicle={handleAddVehicle}
+          onUpdateVehicle={handleUpdateVehicle}
+          onDeleteVehicle={handleDeleteVehicle}
+          initialView="form"
+          isPublicPortal={true}
+          onBackToHome={() => {
+            window.history.replaceState({}, document.title, '/');
+            setIsPublicFormRoute(false);
+          }}
+        />
+      </div>
+    );
+  }
+
   // If not authenticated, render the dedicated 1-page Google Sign-In Landing View
   if (!currentUser) {
     return <GoogleLandingView onLoginSuccess={handleLoginSuccess} />;
@@ -382,6 +436,8 @@ export default function App() {
         currentUser={currentUser}
         stats={stats}
         onSignOut={handleSignOut}
+        isMobileOpen={isMobileMenuOpen}
+        onCloseMobile={() => setIsMobileMenuOpen(false)}
       />
 
       {/* Main Content Area */}
@@ -397,10 +453,11 @@ export default function App() {
           toggleTheme={toggleTheme}
           onNavigateHome={() => setActiveTab('home')}
           onNavigateProfile={() => setActiveTab('profile')}
+          onToggleMobileMenu={() => setIsMobileMenuOpen(prev => !prev)}
         />
 
         {/* Global Router Canvas */}
-        <main style={{
+        <main className="cg-main" style={{
           flex: 1,
           padding: activeTab === 'landing' ? 0 : '24px 28px',
           overflowY: 'auto',

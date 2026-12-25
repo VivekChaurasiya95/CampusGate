@@ -23,7 +23,9 @@ export default function SettingsView({
   onAddVehicle,
   onUpdateVehicle,
   onDeleteVehicle,
-  initialView = 'overview' // 'overview' (QR only) or 'form'
+  initialView = 'overview', // 'overview' (QR only) or 'form'
+  isPublicPortal = false,
+  onBackToHome
 }) {
   const [currentView, setCurrentView] = useState(initialView);
   const [copied, setCopied] = useState(false);
@@ -180,7 +182,7 @@ export default function SettingsView({
           borderBottom: '1px solid var(--border-subtle)'
         }}>
           <button
-            onClick={() => setCurrentView('overview')}
+            onClick={() => (isPublicPortal && onBackToHome ? onBackToHome() : setCurrentView('overview'))}
             style={{
               display: 'flex',
               alignItems: 'center',
@@ -196,7 +198,7 @@ export default function SettingsView({
             }}
           >
             <ArrowLeft size={15} />
-            <span>Back to QR Code Hub</span>
+            <span>{isPublicPortal ? 'Back to CampusGate' : 'Back to QR Code Hub'}</span>
           </button>
 
           <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>

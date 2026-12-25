@@ -818,92 +818,87 @@ export default function LiveMonitoringView({
         </div>
       )}
 
-      {/* Part 2: Topology Network & Cross-Camera Tracking Hub */}
+      {/* Part 2: Live Camera Topology & Scanned Plate Feed */}
       {(subView === 'ALL' || subView === 'TOPOLOGY') && (
         <div style={{
           display: 'grid',
-          gridTemplateColumns: '1.6fr 1.1fr',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
           gap: '20px'
         }}>
-          {/* Interactive Topology Graph */}
+          {/* Registered Camera Nodes Summary */}
           <div style={{
             backgroundColor: 'var(--bg-card)',
             borderRadius: '16px',
             padding: '22px',
             border: '1px solid var(--border-subtle)',
             display: 'flex',
-            flexDirection: 'column'
+            flexDirection: 'column',
+            gap: '12px'
           }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <div>
                 <h3 style={{ fontSize: '16px', fontWeight: 700, color: 'var(--text-main)', margin: 0 }}>
-                  Camera Geometric Topology & Transit Path
+                  Active Camera Nodes
                 </h3>
-                <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
-                  Directional graph governing expected travel time windows between cameras
+                <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px', marginBottom: 0 }}>
+                  Live registered surveillance endpoints and ANPR status
                 </p>
               </div>
               <span style={{
-                backgroundColor: hasCameras ? 'rgba(99, 102, 241, 0.15)' : 'rgba(255, 255, 255, 0.06)',
-                color: hasCameras ? '#a5b4fc' : '#64748b',
+                backgroundColor: hasCameras ? 'rgba(16, 185, 129, 0.12)' : 'var(--bg-card-subtle)',
+                color: hasCameras ? '#10b981' : 'var(--text-muted)',
                 fontSize: '11px',
-                fontWeight: 600,
+                fontWeight: 700,
                 padding: '3px 8px',
                 borderRadius: '6px'
               }}>
-                {hasCameras ? 'Handoff Engine Online' : 'Awaiting Camera Nodes'}
+                {hasCameras ? `${cameras.length} Active` : 'No Nodes'}
               </span>
             </div>
 
-            {/* SVG Interactive Topology Visualization */}
-            <div style={{
-              backgroundColor: 'var(--bg-card-subtle)',
-              borderRadius: '12px',
-              border: '1px solid var(--border-subtle)',
-              overflow: 'hidden',
-              height: '320px',
-              position: 'relative'
-            }}>
-              <svg viewBox="0 0 600 320" style={{ width: '100%', height: '100%' }}>
-                {/* Connectors */}
-                <line x1="100" y1="90" x2="280" y2="160" stroke="#3b82f6" strokeWidth="3" strokeDasharray="6 3" />
-                <line x1="100" y1="230" x2="280" y2="160" stroke="#3b82f6" strokeWidth="3" strokeDasharray="6 3" />
-                <line x1="280" y1="160" x2="480" y2="160" stroke="#10b981" strokeWidth="3" strokeDasharray="6 3" />
-
-                {/* Node 1: Gate 1 */}
-                <circle cx="100" cy="90" r="28" fill="#1e293b" stroke="#3b82f6" strokeWidth="2.5" />
-                <text x="100" y="86" fill="#f8fafc" fontSize="11" textAnchor="middle" fontWeight="700">Gate 1</text>
-                <text x="100" y="100" fill="#38bdf8" fontSize="9" textAnchor="middle">Entry Cam</text>
-
-                {/* Node 2: Gate 2 */}
-                <circle cx="100" cy="230" r="28" fill="#1e293b" stroke="#3b82f6" strokeWidth="2.5" />
-                <text x="100" y="226" fill="#f8fafc" fontSize="11" textAnchor="middle" fontWeight="700">Gate 2</text>
-                <text x="100" y="240" fill="#38bdf8" fontSize="9" textAnchor="middle">Side Cam</text>
-
-                {/* Node 3: Campus Road (Corridor) */}
-                <circle cx="280" cy="160" r="32" fill="#1e293b" stroke="#f59e0b" strokeWidth="2.5" />
-                <text x="280" y="156" fill="#f8fafc" fontSize="11" textAnchor="middle" fontWeight="700">Campus Road</text>
-                <text x="280" y="170" fill="#f59e0b" fontSize="9" textAnchor="middle">Corridor Sensor</text>
-
-                {/* Node 4: Parking Area */}
-                <circle cx="480" cy="160" r="32" fill="#1e293b" stroke="#10b981" strokeWidth="2.5" />
-                <text x="480" y="156" fill="#f8fafc" fontSize="11" textAnchor="middle" fontWeight="700">Parking Area</text>
-                <text x="480" y="170" fill="#10b981" fontSize="9" textAnchor="middle">Destination</text>
-
-                {/* Travel Time Labels */}
-                <rect x="165" y="110" width="65" height="18" rx="4" fill="#0f172a" stroke="#334155" />
-                <text x="197" y="123" fill="#94a3b8" fontSize="9" textAnchor="middle">30–90 sec</text>
-
-                <rect x="165" y="195" width="65" height="18" rx="4" fill="#0f172a" stroke="#334155" />
-                <text x="197" y="208" fill="#94a3b8" fontSize="9" textAnchor="middle">20–70 sec</text>
-
-                <rect x="360" y="145" width="70" height="18" rx="4" fill="#0f172a" stroke="#334155" />
-                <text x="395" y="158" fill="#94a3b8" fontSize="9" textAnchor="middle">40–120 sec</text>
-              </svg>
-            </div>
+            {cameras.length === 0 ? (
+              <div style={{ padding: '28px 16px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px', backgroundColor: 'var(--bg-card-subtle)', borderRadius: '12px' }}>
+                No camera nodes registered. Add an RTSP or IP camera above.
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {cameras.map((cam) => {
+                  const det = cameraDetections[cam.id];
+                  return (
+                    <div key={cam.id} style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      padding: '10px 12px',
+                      borderRadius: '10px',
+                      backgroundColor: 'var(--bg-card-subtle)',
+                      border: '1px solid var(--border-subtle)',
+                      fontSize: '12px'
+                    }}>
+                      <div>
+                        <div style={{ fontWeight: 700, color: 'var(--text-main)' }}>{cam.name}</div>
+                        <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontFamily: 'monospace' }}>
+                          {cam.id} • {cam.physical_role || cam.role || 'ENTRY'}
+                        </div>
+                      </div>
+                      <span style={{
+                        padding: '3px 8px',
+                        borderRadius: '6px',
+                        fontSize: '10px',
+                        fontWeight: 700,
+                        backgroundColor: det?.ai_ready ? 'rgba(16, 185, 129, 0.15)' : 'rgba(59, 130, 246, 0.15)',
+                        color: det?.ai_ready ? '#10b981' : '#3b82f6'
+                      }}>
+                        {det?.ai_ready ? 'ANPR SCANNING' : 'STREAMING'}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
-          {/* Cross-Camera Reconciliation Status & Handoff Pipeline */}
+          {/* Live Scanned Plates Pipeline */}
           <div style={{
             backgroundColor: 'var(--bg-card)',
             borderRadius: '16px',
@@ -913,58 +908,61 @@ export default function LiveMonitoringView({
             flexDirection: 'column'
           }}>
             <h3 style={{ fontSize: '16px', fontWeight: 700, color: 'var(--text-main)', margin: 0 }}>
-              Cross-Camera Handoff Pipeline
+              Live Scanned Plates
             </h3>
             <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px', marginBottom: '14px' }}>
-              Resolves vehicles with unreadable plates using downstream evidence
+              Real-time license plates detected and read from active camera streams
             </p>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', flex: 1, overflowY: 'auto' }}>
-              {simulatedHandoff.map((ho) => (
-                <div
-                  key={ho.id}
-                  style={{
-                    backgroundColor: 'var(--bg-card-subtle)',
-                    borderRadius: '10px',
-                    padding: '12px',
-                    border: '1px solid var(--border-subtle)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '6px'
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span className="plate-number" style={{ fontSize: '13px', color: 'var(--text-main)', fontWeight: 800 }}>
-                      {ho.plate}
-                    </span>
-                    <span style={{
-                      backgroundColor: ho.status === 'RECONCILED' ? 'rgba(16, 185, 129, 0.15)' : 'rgba(245, 158, 11, 0.15)',
-                      color: ho.status === 'RECONCILED' ? '#10b981' : '#f59e0b',
-                      fontSize: '10px',
-                      fontWeight: 700,
-                      padding: '2px 6px',
-                      borderRadius: '4px'
-                    }}>
-                      {ho.status}
-                    </span>
+            {(() => {
+              const allScanned = Object.entries(cameraDetections).flatMap(([cid, det]) =>
+                (det?.recent_plates || []).map((p) => ({ ...p, cameraId: cid }))
+              );
+              if (allScanned.length === 0) {
+                return (
+                  <div style={{ padding: '28px 16px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px', backgroundColor: 'var(--bg-card-subtle)', borderRadius: '12px' }}>
+                    Scanning video frames for vehicle license plates...
                   </div>
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px', color: 'var(--text-secondary)' }}>
-                    <span>{ho.sourceCam}</span>
-                    <ArrowRight size={12} color="#3b82f6" />
-                    <span>{ho.destCam}</span>
-                  </div>
-
-                  <div style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
-                    Travel Time: <strong style={{ color: 'var(--text-secondary)' }}>{ho.timeDelta}</strong> • Conf: <strong style={{ color: '#10b981' }}>{(ho.confidence * 100).toFixed(0)}%</strong>
-                  </div>
-
-                  <div style={{ fontSize: '11px', color: 'var(--accent-primary)', marginTop: '2px' }}>
-                    {ho.reason}
-                  </div>
+                );
+              }
+              return (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', flex: 1, overflowY: 'auto' }}>
+                  {allScanned.map((item, idx) => (
+                    <div
+                      key={`${item.cameraId}-${item.plate}-${idx}`}
+                      style={{
+                        backgroundColor: 'var(--bg-card-subtle)',
+                        borderRadius: '10px',
+                        padding: '10px 12px',
+                        border: '1px solid var(--border-subtle)',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center'
+                      }}
+                    >
+                      <div>
+                        <span className="plate-number" style={{ fontSize: '13px', color: 'var(--text-main)', fontWeight: 800 }}>
+                          {item.plate}
+                        </span>
+                        <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                          Camera: {item.cameraId} • {item.seen_at}
+                        </div>
+                      </div>
+                      <span style={{
+                        backgroundColor: item.is_latched ? 'rgba(16, 185, 129, 0.15)' : 'rgba(245, 158, 11, 0.15)',
+                        color: item.is_latched ? '#10b981' : '#f59e0b',
+                        fontSize: '10px',
+                        fontWeight: 700,
+                        padding: '3px 7px',
+                        borderRadius: '4px'
+                      }}>
+                        {item.is_latched ? 'LOCKED' : 'READING'} • {Math.round((item.conf || 0) * 100)}%
+                      </span>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
+              );
+            })()}
           </div>
         </div>
       )}

@@ -40,37 +40,34 @@ import {
   Layers,
   Bike
 } from 'lucide-react';
-import { MOCK_ALL_USERS, fetchUserMonthlyStats } from '../services/api';
+import { fetchUserMonthlyStats } from '../services/api';
 
 export default function UserProfileView({
   currentUser: propUser,
   onBackToHome,
   onNavigateToSettings
 }) {
-  const [selectedUserIndex, setSelectedUserIndex] = useState(0);
   const [activeSection, setActiveSection] = useState('pass'); // 'pass', 'history'
   const [statsData, setStatsData] = useState(null);
   const [isLoadingStats, setIsLoadingStats] = useState(true);
 
-  // If a real logged-in user is provided, build their official profile, otherwise allow demo switching
-  const currentUser = propUser ? {
-    id: propUser.id || 'usr-me',
-    name: propUser.name || 'Campus Member',
-    role: propUser.role === 'admin' ? 'Security Administrator' : propUser.role === 'guard' ? 'Gate Security Officer' : 'Campus Resident',
-    userType: propUser.role === 'admin' ? 'ADMIN' : propUser.role === 'guard' ? 'GUARD' : 'STUDENT',
-    department: propUser.department || 'Computer Science & Engineering',
-    email: propUser.email || 'user@mits.ac.in',
-    phone: propUser.phone || '+91 98260 12345',
-    vehicles: propUser.vehicles && propUser.vehicles.length > 0 ? propUser.vehicles : ['MP07AB1234'],
-    vehicleType: 'Car (Pass Cleared)',
+  const currentUser = {
+    id: propUser?.id || 'usr-me',
+    name: propUser?.name || 'Campus Member',
+    role: propUser?.role === 'admin' ? 'Security Administrator' : propUser?.role === 'guard' ? 'Gate Security Officer' : 'Campus Resident',
+    userType: propUser?.role === 'admin' ? 'ADMIN' : propUser?.role === 'guard' ? 'GUARD' : 'STUDENT',
+    department: propUser?.department || 'Campus Member',
+    email: propUser?.email || '',
+    phone: propUser?.phone || '',
+    vehicles: Array.isArray(propUser?.vehicles) ? propUser.vehicles : [],
+    vehicleType: 'Registered Vehicle',
     passStatus: 'Active Clearance',
     validTill: '31 Dec 2026',
-    semester: propUser.is_superadmin ? 'Superadmin Operator' : 'Verified Resident Permit',
-    rollNumber: propUser.google_id ? `GID-${String(propUser.google_id).slice(-6)}` : '0101CS221045',
-    initials: (propUser.name || 'CR').split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()
-  } : (MOCK_ALL_USERS[selectedUserIndex] || MOCK_ALL_USERS[0]);
+    semester: propUser?.is_superadmin ? 'Superadmin Operator' : 'Verified Resident Permit',
+    rollNumber: propUser?.google_id ? `GID-${String(propUser.google_id).slice(-6)}` : (propUser?.id || 'MEMBER').toUpperCase(),
+    initials: (propUser?.name || 'CM').split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()
+  };
 
-  // Fetch live stats from backend or build deterministic fallback
   useEffect(() => {
     let isMounted = true;
     async function loadStats() {
@@ -79,191 +76,31 @@ export default function UserProfileView({
         const data = await fetchUserMonthlyStats();
         if (isMounted && data) {
           setStatsData(data);
-          setIsLoadingStats(false);
-          return;
         }
       } catch (e) {
-        console.warn('Using offline stats fallback:', e);
-      }
-
-      // Offline / Local Fallback Generator
-      if (isMounted) {
-        const now = new Date();
-        const currentDay = now.getDate();
-        const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-        const monthStr = now.toLocaleString('default', { month: 'short' });
-
-        const days = [];
-        let total = 0;
-        let activeDays = 0;
-        const seed = currentUser.email.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
-
-        for (let d = 1; d <= daysInMonth; d++) {
-          const dateObj = new Date(now.getFullYear(), now.getMonth(), d);
-          const dayOfWeek = dateObj.getDay(); // 0 is Sun
-          let trips = 0;
-          if (d <= currentDay) {
-            if (dayOfWeek >= 1 && dayOfWeek <= 5) {
-              trips = (d + seed) % 5 !== 0 ? 2 : (d % 3 === 0 ? 3 : 1);
-            } else if (dayOfWeek === 6) {
-              trips = (d + seed) % 2 === 0 ? 1 : 0;
-            }
-            total += trips;
-            if (trips > 0) activeDays++;
-          }
-          days.push({
-            day: d,
-            date: `${monthStr} ${d < 10 ? '0' + d : d}`,
-            trips: trips,
-            weekday: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][dayOfWeek],
-            isPastOrToday: d <= currentDay
-          });
-        }
-
-        const registeredVehicles = [
-          {
-            registration_number: currentUser.vehicles?.[0] || 'MP07AB1234',
-            vehicle_type: 'CAR',
-            owner_name: currentUser.name,
-            owner_role: currentUser.userType,
-            department: currentUser.department,
-            status: 'Active Clearance',
-            valid_until: '31 Dec 2026',
-            tag_type: 'RFID + YOLOv11 OCR',
-            permit_class: 'Primary Registered Commuter Vehicle',
-            is_active: true
-          },
-          {
-            registration_number: 'MP07XY8899',
-            vehicle_type: 'MOTORCYCLE',
-            owner_name: currentUser.name,
-            owner_role: currentUser.userType,
-            department: currentUser.department,
-            status: 'Active Clearance',
-            valid_until: '31 Dec 2026',
-            tag_type: 'RFID Tag #9921',
-            permit_class: 'Secondary Two-Wheeler Permit',
-            is_active: true
-          }
-        ];
-
-        setStatsData({
-          summary: {
-            total_trips_this_month: total,
-            registered_vehicles_count: registeredVehicles.length,
-            days_active_this_month: activeDays,
-            weekly_travel_frequency: `${(activeDays / Math.max(0.5, currentDay / 7)).toFixed(1)} days / week`,
-            peak_travel_window: '08:30 AM - 09:15 AM',
-            avg_daily_trips: (total / Math.max(1, activeDays)).toFixed(1),
-            on_time_ingress_rate: '98.4%',
-            avg_barrier_lift_ms: '180 ms',
-            most_frequent_gate: 'Main North Entry Gate'
-          },
-          registered_vehicles: registeredVehicles,
-          daily_ingress_trend: days,
-          hourly_distribution: [
-            { slot: 'Morning Rush (07:00 - 10:00)', shortSlot: '07-10 AM', trips: Math.round(total * 0.58), pct: 58, color: '#3b82f6' },
-            { slot: 'Mid-day Transit (11:00 - 14:00)', shortSlot: '11-02 PM', trips: Math.round(total * 0.22), pct: 22, color: '#10b981' },
-            { slot: 'Evening Return (15:00 - 18:00)', shortSlot: '03-06 PM', trips: Math.round(total * 0.15), pct: 15, color: '#f59e0b' },
-            { slot: 'Night Access (19:00 - 22:00)', shortSlot: '07-10 PM', trips: Math.max(1, total - Math.round(total * 0.95)), pct: 5, color: '#8b5cf6' }
-          ],
-          gate_distribution: [
-            { gate: 'Main North Entry Gate (CAM-GATE-01)', name: 'Main North Gate', trips: Math.round(total * 0.72), color: '#3b82f6' },
-            { gate: 'Academic South Gate (CAM-GATE-02)', name: 'South Corridor', trips: Math.round(total * 0.23), color: '#10b981' },
-            { gate: 'Residential Express Lane (CAM-GATE-03)', name: 'Express Lane', trips: Math.max(1, Math.round(total * 0.05)), color: '#6366f1' }
-          ],
-          recent_entries: [
-            {
-              id: 'trip-01',
-              timestamp: 'Today, 08:34 AM',
-              gate: 'Main North Entry Gate (CAM-GATE-01)',
-              plate: currentUser.vehicles?.[0] || 'MP07AB1234',
-              vehicle_type: 'Car',
-              barrier_status: 'LIFTED_AUTOMATIC',
-              clearance_ms: 175,
-              verification_method: 'YOLOv11 ANPR + RFID',
-              status: 'AUTHORIZED'
-            },
-            {
-              id: 'trip-02',
-              timestamp: 'Yesterday, 05:22 PM',
-              gate: 'Academic South Gate (CAM-GATE-02)',
-              plate: currentUser.vehicles?.[0] || 'MP07AB1234',
-              vehicle_type: 'Car',
-              barrier_status: 'LIFTED_AUTOMATIC',
-              clearance_ms: 188,
-              verification_method: 'YOLOv11 ANPR + RFID',
-              status: 'AUTHORIZED'
-            },
-            {
-              id: 'trip-03',
-              timestamp: 'Yesterday, 08:41 AM',
-              gate: 'Main North Entry Gate (CAM-GATE-01)',
-              plate: 'MP07XY8899',
-              vehicle_type: 'Motorcycle',
-              barrier_status: 'LIFTED_AUTOMATIC',
-              clearance_ms: 162,
-              verification_method: 'RFID FastPass',
-              status: 'AUTHORIZED'
-            },
-            {
-              id: 'trip-04',
-              timestamp: '2 days ago, 08:29 AM',
-              gate: 'Main North Entry Gate (CAM-GATE-01)',
-              plate: currentUser.vehicles?.[0] || 'MP07AB1234',
-              vehicle_type: 'Car',
-              barrier_status: 'LIFTED_AUTOMATIC',
-              clearance_ms: 180,
-              verification_method: 'YOLOv11 ANPR + RFID',
-              status: 'AUTHORIZED'
-            },
-            {
-              id: 'trip-05',
-              timestamp: '3 days ago, 05:14 PM',
-              gate: 'Academic South Gate (CAM-GATE-02)',
-              plate: currentUser.vehicles?.[0] || 'MP07AB1234',
-              vehicle_type: 'Car',
-              barrier_status: 'LIFTED_AUTOMATIC',
-              clearance_ms: 192,
-              verification_method: 'YOLOv11 ANPR + RFID',
-              status: 'AUTHORIZED'
-            }
-          ]
-        });
-        setIsLoadingStats(false);
+        console.warn('Could not load user monthly stats:', e);
+      } finally {
+        if (isMounted) setIsLoadingStats(false);
       }
     }
 
     loadStats();
     return () => { isMounted = false; };
-  }, [currentUser.email, currentUser.name, selectedUserIndex]);
+  }, [currentUser.email, currentUser.name]);
 
   const summary = statsData?.summary || {
-    total_trips_this_month: 32,
-    registered_vehicles_count: (statsData?.registered_vehicles || []).length || 2,
-    days_active_this_month: 16,
-    weekly_travel_frequency: '5.2 days / week',
-    peak_travel_window: '08:30 AM - 09:15 AM',
-    avg_daily_trips: '2.0',
-    on_time_ingress_rate: '98.4%',
-    avg_barrier_lift_ms: '180 ms',
-    most_frequent_gate: 'Main North Entry Gate'
+    total_trips_this_month: 0,
+    registered_vehicles_count: 0,
+    days_active_this_month: 0,
+    weekly_travel_frequency: '0 days / week',
+    peak_travel_window: 'No trips yet',
+    avg_daily_trips: '0',
+    on_time_ingress_rate: '--',
+    avg_barrier_lift_ms: '--',
+    most_frequent_gate: 'No entries yet'
   };
 
-  const registeredVehiclesList = statsData?.registered_vehicles || [
-    {
-      registration_number: currentUser.vehicles?.[0] || 'MP07AB1234',
-      vehicle_type: 'CAR',
-      owner_name: currentUser.name,
-      owner_role: currentUser.userType,
-      department: currentUser.department,
-      status: 'Active Clearance',
-      valid_until: '31 Dec 2026',
-      tag_type: 'RFID + YOLOv11 OCR',
-      permit_class: 'Primary Registered Commuter Vehicle',
-      is_active: true
-    }
-  ];
+  const registeredVehiclesList = statsData?.registered_vehicles || [];
 
   const dailyTrendData = statsData?.daily_ingress_trend || [];
   const hourlyData = statsData?.hourly_distribution || [];
@@ -273,8 +110,8 @@ export default function UserProfileView({
   const qrDataPayload = JSON.stringify({
     passId: `CG-PASS-${currentUser.rollNumber}`,
     name: currentUser.name,
-    plate: registeredVehiclesList[0]?.registration_number || 'MP07AB1234',
-    status: 'AUTHORIZED',
+    plate: registeredVehiclesList[0]?.registration_number || 'UNREGISTERED',
+    status: registeredVehiclesList.length > 0 ? 'AUTHORIZED' : 'NO_VEHICLE',
     validTill: currentUser.validTill,
     issuedBy: 'CampusGate Security Council'
   });
@@ -497,7 +334,9 @@ export default function UserProfileView({
               {summary.registered_vehicles_count}
             </div>
             <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-              {registeredVehiclesList.map(v => v.registration_number).join(', ') || 'MP07AB1234'}
+              {registeredVehiclesList.length > 0
+                ? registeredVehiclesList.map(v => v.registration_number).join(', ')
+                : 'No vehicles registered yet'}
             </div>
           </div>
 
@@ -701,7 +540,7 @@ export default function UserProfileView({
                 <div>
                   <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>Vehicle License Plate</div>
                   <div className="plate-number" style={{ fontSize: '15px', color: 'var(--accent-primary)', marginTop: '2px' }}>
-                    {registeredVehiclesList[0]?.registration_number || 'MP07AB1234'}
+                    {registeredVehiclesList[0]?.registration_number || 'No Vehicle Registered'}
                   </div>
                 </div>
 

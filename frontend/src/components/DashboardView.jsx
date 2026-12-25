@@ -1,4 +1,5 @@
 import React from 'react';
+import { API_BASE } from '../services/api';
 import {
   Car,
   CheckCircle2,
@@ -29,7 +30,7 @@ export default function DashboardView({
       {/* 1. Top Stat Summary Cards */}
       <div style={{
         display: 'grid',
-        gridTemplateColumns: 'repeat(4, 1fr)',
+        gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
         gap: '18px'
       }}>
         {/* Card 1: Total Vehicles */}
@@ -172,7 +173,7 @@ export default function DashboardView({
           </div>
           <div>
             <div style={{ fontSize: '26px', fontWeight: 800, color: 'var(--text-main)', lineHeight: 1 }}>
-              {stats?.activeAlerts || 5}
+              {stats?.activeAlerts ?? 0}
             </div>
             <div style={{ fontSize: '13px', color: 'var(--text-secondary)', marginTop: '4px', fontWeight: 500 }}>
               Active Alerts
@@ -188,7 +189,7 @@ export default function DashboardView({
       {/* 2. Main Content Split: Live Camera Feeds (Left) & Recent Entries (Right) */}
       <div style={{
         display: 'grid',
-        gridTemplateColumns: '1.7fr 1fr',
+        gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
         gap: '24px'
       }}>
         {/* Left: Live Camera Feeds Grid or Empty State */}
@@ -395,106 +396,37 @@ export default function DashboardView({
                     </div>
                   </div>
 
-                  {/* High-Tech CCTV Sensor Display */}
+                  {/* Live Camera Stream */}
                   <div style={{
                     position: 'relative',
                     width: '100%',
                     height: '100%',
-                    backgroundColor: 'var(--bg-base)',
+                    backgroundColor: '#0a0f1d',
                     overflow: 'hidden',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center'
                   }}>
-                    <div style={{
-                      position: 'absolute',
-                      inset: 0,
-                      backgroundImage: `
-                        radial-gradient(ellipse at center, rgba(30, 41, 59, 0.4) 0%, rgba(5, 8, 17, 0.95) 100%),
-                        linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px),
-                        linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px)
-                      `,
-                      backgroundSize: '100% 100%, 25px 25px, 25px 25px'
-                    }} />
-
-                    {/* Sensor Target Reticle */}
-                    <div style={{
-                      position: 'relative',
-                      zIndex: 1,
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      gap: '6px'
-                    }}>
-                      <div style={{
-                        width: '50px',
-                        height: '50px',
-                        border: '1px dashed rgba(59, 130, 246, 0.35)',
-                        borderRadius: '50%',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        position: 'relative'
-                      }}>
-                        <div style={{ width: '4px', height: '4px', backgroundColor: '#38bdf8', borderRadius: '50%' }} />
-                      </div>
-                      <span style={{ fontSize: '10px', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
-                        AI VISION READY
-                      </span>
-                    </div>
-
-                    {/* Virtual Line Overlay */}
-                    <div style={{
-                      position: 'absolute',
-                      bottom: '26%',
-                      left: '8%',
-                      right: '8%',
-                      height: '2px',
-                      backgroundColor: '#10b981',
-                      boxShadow: '0 0 8px #10b981',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      zIndex: 2
-                    }}>
-                      <span style={{
-                        backgroundColor: '#10b981',
-                        color: '#000',
-                        fontSize: '8px',
-                        fontWeight: 800,
-                        padding: '1px 4px',
-                        borderRadius: '2px',
-                        transform: 'translateY(-100%)'
-                      }}>
-                        LINE CROSSING ACTIVE
-                      </span>
-                    </div>
-
-                    {/* Bottom CCTV Timestamp */}
-                    <div style={{
-                      position: 'absolute',
-                      bottom: '8px',
-                      left: '10px',
-                      fontSize: '11px',
-                      fontFamily: 'var(--font-mono)',
-                      color: 'rgba(255, 255, 255, 0.75)',
-                      backgroundColor: 'rgba(0,0,0,0.6)',
-                      padding: '2px 6px',
-                      borderRadius: '4px',
-                      zIndex: 2
-                    }}>
-                      10:42:{12 + idx}
-                    </div>
-
+                    <img
+                      src={`${API_BASE}/cameras/${encodeURIComponent(cam.id)}/stream`}
+                      alt={cam.name}
+                      onError={(e) => {
+                        e.currentTarget.style.display = 'none';
+                      }}
+                      style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                    />
                     <div
                       onClick={() => onNavigateTab('live')}
                       style={{
                         position: 'absolute',
                         bottom: '8px',
                         right: '10px',
-                        color: 'rgba(255, 255, 255, 0.7)',
+                        color: 'rgba(255, 255, 255, 0.85)',
                         cursor: 'pointer',
-                        zIndex: 2
+                        zIndex: 2,
+                        backgroundColor: 'rgba(0,0,0,0.55)',
+                        padding: '4px',
+                        borderRadius: '6px'
                       }}
                     >
                       <Maximize2 size={14} />

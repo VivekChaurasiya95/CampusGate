@@ -28,7 +28,9 @@ export default function Sidebar({
   stats,
   onSignOut,
   isCollapsed: propIsCollapsed,
-  onToggleCollapse: propOnToggleCollapse
+  onToggleCollapse: propOnToggleCollapse,
+  isMobileOpen = false,
+  onCloseMobile
 }) {
   const [internalCollapsed, setInternalCollapsed] = useState(() => {
     return localStorage.getItem('campusgate_sidebar_collapsed') === 'true';
@@ -79,7 +81,7 @@ export default function Sidebar({
     { id: 'overview', label: 'Campus Overview & Ingress', icon: Activity },
     { id: 'guard_console', label: 'Gate Ingress Console', icon: ShieldCheck, badge: 'LIVE' },
     { id: 'live', label: 'CCTV Matrix & Nodes', icon: Video, badge: 'CCTV' },
-    { id: 'roster', label: 'Campus Fleet & Roster', icon: Users, count: stats?.totalRegistered || 256 },
+    { id: 'roster', label: 'Campus Fleet & Roster', icon: Users, count: stats?.totalRegistered ?? 0 },
     { id: 'events', label: 'Security & Alerts', icon: ShieldAlert, alertCount: stats?.activeAlerts || 0 },
     { id: 'analytics', label: 'Campus Flow Analytics', icon: BarChart3 },
     { id: 'settings', label: 'Infrastructure & Nodes', icon: Settings }
@@ -88,7 +90,7 @@ export default function Sidebar({
   const isSuper = currentUser?.is_superadmin || ['24cd10ar15@mitsgwl.ac.in', 'vivekchaurasiya943@gmail.com', 'sarveshsingh8462@gmail.com', 'arin.gupta@mits.ac.in'].includes(currentUser?.email?.toLowerCase());
 
   const roleBadgeMeta = isSuper
-    ? { label: '👑 Superadmin', color: '#d97706', bg: 'rgba(217, 119, 6, 0.12)', border: 'rgba(217, 119, 6, 0.4)' }
+    ? { label: 'Superadmin', color: '#d97706', bg: 'rgba(217, 119, 6, 0.12)', border: 'rgba(217, 119, 6, 0.4)' }
     : ({
         admin: { label: 'Admin Access', color: 'var(--color-crimson)', bg: 'var(--color-crimson-bg)', border: 'var(--color-crimson-border)' },
         guard: { label: 'Gate Officer', color: 'var(--color-amber)', bg: 'var(--color-amber-bg)', border: 'var(--color-amber-border)' },
@@ -214,13 +216,18 @@ export default function Sidebar({
   };
 
   return (
-    <aside style={{
-      width: isCollapsed ? '72px' : '260px',
-      minWidth: isCollapsed ? '72px' : '260px',
-      backgroundColor: 'var(--bg-surface)',
-      borderRight: '1px solid var(--border-subtle)',
-      display: 'flex',
-      flexDirection: 'column',
+    <>
+      <div
+        className={`cg-sidebar-backdrop ${isMobileOpen ? 'cg-backdrop-open' : ''}`}
+        onClick={() => onCloseMobile && onCloseMobile()}
+      />
+      <aside className={`cg-sidebar ${isMobileOpen ? 'cg-sidebar-open' : ''}`} style={{
+        width: isCollapsed ? '72px' : '260px',
+        minWidth: isCollapsed ? '72px' : '260px',
+        backgroundColor: 'var(--bg-surface)',
+        borderRight: '1px solid var(--border-subtle)',
+        display: 'flex',
+        flexDirection: 'column',
       height: '100vh',
       position: 'sticky',
       top: 0,
@@ -570,5 +577,6 @@ export default function Sidebar({
         )}
       </div>
     </aside>
+    </>
   );
 }
