@@ -270,34 +270,18 @@ export default function App() {
     );
   };
 
-  // Live Ingestion & Backend Simulation Trigger
+  // Live Ingestion Trigger (Backend only, no fake local plate injection)
   const handleTriggerSimulation = async () => {
     try {
       const liveSim = await triggerSimulation();
       if (liveSim) {
-        showToast(`🚗 Simulated arrival processed: ${liveSim.plate_number}`, 'success');
+        showToast(`Event processed: ${liveSim.plate_number}`, 'success');
         return;
       }
+      showToast('No active camera detection available for simulation', 'info');
     } catch (err) {
-      console.warn('Simulation backend offline, using fallback:', err);
+      showToast('Backend simulation unavailable', 'alert');
     }
-
-    const demoPlates = [
-      { plate: 'MP07AB1234', status: 'AUTHORIZED', owner: 'Rajesh Gupta', desc: 'Student Pass Verified' },
-      { plate: 'MP07XY9999', status: 'FLAGGED_UNLISTED', owner: 'Guest Driver', desc: 'Unknown Vehicle Alert' },
-      { plate: 'MP07CD5678', status: 'AUTHORIZED', owner: 'Priya Sharma', desc: 'Faculty Pass Cleared' },
-      { plate: 'MP07GH3456', status: 'REVIEW_NEEDED', owner: 'Rohan Singh', desc: 'Pass Expired - Under Inspection' }
-    ];
-    const pick = demoPlates[Math.floor(Math.random() * demoPlates.length)];
-
-    handleIncomingLiveEvent({
-      id: `sim-${Date.now()}`,
-      plate_number: pick.plate,
-      entry_status: pick.status,
-      review_reason: pick.desc,
-      first_seen_at: new Date().toISOString(),
-      camera_name: 'Gate 1 - Main Entry'
-    });
   };
 
   // Vehicle Management - Wired to Backend Database

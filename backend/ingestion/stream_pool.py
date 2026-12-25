@@ -562,6 +562,13 @@ class CameraStreamPool:
                                 recent[existing_idx] = entry
                             else:
                                 recent.insert(0, entry)
+                            if len(plate_txt) >= 4:
+                                self._record_live_plate_detection(
+                                    camera_id=camera_id,
+                                    plate_txt=plate_txt,
+                                    conf=float(p.get("conf") or 0.0),
+                                    is_valid=bool(p.get("is_valid")),
+                                )
                     del recent[10:]
             except Exception as e:
                 logger.debug(f"Live ANPR scan error on {camera_id}: {e}")
@@ -570,6 +577,107 @@ class CameraStreamPool:
 
         with self._pool_lock:
             self._ai_threads.pop(camera_id, None)
+
+    def _record_live_plate_detection(
+        self,
+        camera_id: str,
+        plate_txt: str,
+        conf: float,
+        is_valid: bool,
+        cooldown_seconds: float = 30.0,
+    ) -> None:
+        """Persists a real camera-scanned plate to DB and broadcasts it via WebSocket."""
+        now_t = time.time()
+        key = (camera_id, plate_txt)
+        with self._pool_lock:
+            if not hasattr(self, "_last_persisted_plates"):
+                self._last_persisted_plates = {}
+            last_t = self._last_persisted_plates.get(key, 0.0)
+            if now_t - last_t < cooldown_seconds:
+                return
+            self._last_persisted_plates[key] = now_t
+
+        try:
+            from datetime import datetime
+            from backend.core.database import SessionLocal
+            from backend.core.cache import cache
+            from backend.core.ws_manager import ws_manager
+            from backend.models.camera import Camera
+            from backend.models.authorized import AuthorizedVehicle
+            from backend.models.observation import VehicleObservation, PlateReading
+            from backend.models.entry import VehicleEntryEvent
+
+            db = SessionLocal()
+            try:
+                cam = db.query(Camera).filter(Camera.id == camera_id).first()
+                if not cam:
+                    return
+
+                now_dt = datetime.utcnow()
+                obs = VehicleObservation(
+                    camera_id=camera_id,
+                    track_session_id=f"live_{camera_id}_{int(now_t)}",
+                    local_track_id=1,
+                    captured_at=now_dt,
+                    vehicle_conf=conf or 0.85,
+                    plate_conf=conf or 0.85,
+                    direction="INBOUND",
+                    crossing_status="CROSSED",
+                )
+                db.add(obs)
+                db.flush()
+
+                reading = PlateReading(
+                    observation_id=obs.id,
+                    raw_text=plate_txt,
+                    normalized_text=plate_txt,
+                    confidence=conf or 0.85,
+                    crop_quality_score=0.80,
+                    is_valid_format=is_valid,
+                )
+                db.add(reading)
+                db.flush()
+
+                auth = db.query(AuthorizedVehicle).filter(
+                    AuthorizedVehicle.registration_number == plate_txt,
+                    AuthorizedVehicle.is_active == True,
+                ).first()
+                auth_state = "AUTHORIZED" if auth else "NOT_MATCHED"
+                identity_state = "IDENTIFIED" if auth else "REVIEW_REQUIRED"
+
+                entry = VehicleEntryEvent(
+                    registration_number=plate_txt,
+                    first_observed_at=now_dt,
+                    entry_confirmed_at=now_dt,
+                    identity_status=identity_state,
+                    authorization_state=auth_state,
+                    resolution_method="LIVE_STREAM_ANPR",
+                    primary_camera_id=camera_id,
+                    primary_observation_id=obs.id,
+                    review_notes=f"Scanned live from {cam.name}",
+                )
+                db.add(entry)
+                db.commit()
+                db.refresh(entry)
+                cache.delete("cache:audit_summary")
+
+                ws_manager.broadcast_sync({
+                    "type": "ENTRY_EVENT",
+                    "id": entry.id,
+                    "entry_id": entry.id,
+                    "plate_number": plate_txt,
+                    "confidence": round(conf or 0.85, 2),
+                    "entry_status": auth_state,
+                    "identity_status": identity_state,
+                    "review_reason": entry.review_notes,
+                    "first_seen_at": now_dt.isoformat(),
+                    "camera_id": camera_id,
+                    "camera_name": cam.name,
+                })
+            finally:
+                db.close()
+        except Exception as e:
+            logger.debug(f"Live plate persistence skipped for {plate_txt}: {e}")
 
     def _annotate_frame(self, frame: np.ndarray, camera_id: str) -> np.ndarray:
         """Draws real-time YOLO vehicle/plate bounding boxes and OCR text onto a copy."""

@@ -89,8 +89,10 @@ async def websocket_live_feed(websocket: WebSocket):
         ws_manager.disconnect(websocket)
 
 @app.on_event("startup")
-def on_startup():
+async def on_startup():
+    import asyncio
     init_db()
+    ws_manager.set_loop(asyncio.get_running_loop())
     from backend.core.database import SessionLocal
     from backend.api.cameras import cleanup_preexisting_test_cameras
     db = SessionLocal()
