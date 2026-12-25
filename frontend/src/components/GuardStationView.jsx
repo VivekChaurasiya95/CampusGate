@@ -10,7 +10,7 @@ import {
   Car,
   PlusCircle
 } from 'lucide-react';
-import { API_BASE, checkPlateAuthorization } from '../services/api';
+import { API_BASE, checkPlateAuthorization, getCameraDetections } from '../services/api';
 
 export default function GuardStationView({
   cameras = [],
@@ -42,22 +42,42 @@ export default function GuardStationView({
     }
   }, [cameras, selectedCameraId]);
 
+  // Poll live ANPR detections for the selected gate camera
   useEffect(() => {
-    if (!activeDetection && recentEntries.length > 0) {
-      const latest = recentEntries[0];
-      setActiveDetection({
-        plate: latest.plate_number || 'UNKNOWN',
-        owner: latest.owner_name || 'Registered Member',
-        associated: latest.associated_person || 'Campus Record',
-        type: latest.vehicle_type || 'Car',
-        time: latest.first_seen_at ? new Date(latest.first_seen_at).toLocaleTimeString() : 'Recent',
-        gate: latest.camera_name || 'Gate Camera',
-        status: latest.entry_status || 'REVIEW_REQUIRED',
-        confidence: latest.confidence ? `${Math.round(latest.confidence * 100)}%` : '--',
-        reason: latest.review_reason || ''
-      });
-    }
-  }, [recentEntries, activeDetection]);
+    if (!selectedCameraId) return;
+    let active = true;
+    const pollDetections = async () => {
+      try {
+        const det = await getCameraDetections(selectedCameraId);
+        if (!active || !det) return;
+        const livePlate = det.plates?.find((p) => p.resolved) || det.recent_plates?.[0];
+        const plateText = livePlate?.resolved || livePlate?.plate;
+        if (plateText) {
+          const auth = await checkPlateAuthorization(plateText);
+          if (!active) return;
+          setActiveDetection({
+            plate: plateText,
+            owner: auth?.owner || 'Unregistered Visitor',
+            associated: auth?.department ? `${auth.role || 'Member'} • ${auth.department}` : (auth?.authorized ? 'Authorized Pass' : 'Not in Registry'),
+            type: 'Vehicle',
+            time: livePlate?.seen_at || new Date().toLocaleTimeString(),
+            gate: selectedCamera?.name || selectedCameraId,
+            status: auth?.authorized ? 'AUTHORIZED' : 'NOT_MATCHED',
+            confidence: livePlate?.conf ? `${Math.round(livePlate.conf * 100)}%` : '--',
+            reason: auth?.authorized ? 'Live ANPR Permit Verified' : 'Unlisted Vehicle'
+          });
+        }
+      } catch {
+        // Ignore transient polling errors
+      }
+    };
+    pollDetections();
+    const timer = setInterval(pollDetections, 1500);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [selectedCameraId]);
 
   const selectedCamera = cameras.find((c) => c.id === selectedCameraId) || null;
 
