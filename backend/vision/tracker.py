@@ -50,19 +50,21 @@ class VirtualEntryLine:
         q = np.array(prev_pos, dtype=float)
         s = np.array(curr_pos, dtype=float) - q
 
-        r_cross_s = np.cross(r, s)
+        def _cross2d(a, b) -> float:
+            return float(a[0] * b[1] - a[1] * b[0])
+
+        r_cross_s = _cross2d(r, s)
         q_minus_p = q - p
-        q_minus_p_cross_r = np.cross(q_minus_p, r)
+        q_minus_p_cross_r = _cross2d(q_minus_p, r)
 
         if abs(r_cross_s) < 1e-6:
             return False, None  # Collinear or parallel
 
-        t = np.cross(q_minus_p, s) / r_cross_s
+        t = _cross2d(q_minus_p, s) / r_cross_s
         u = q_minus_p_cross_r / r_cross_s
 
         if 0.0 <= t <= 1.0 and 0.0 <= u <= 1.0:
-            cross_dir = np.cross(r, s)
-            direction = self.direction_name if cross_dir > 0 else "OUTBOUND"
+            direction = self.direction_name if r_cross_s > 0 else "OUTBOUND"
             return True, direction
 
         return False, None
@@ -161,7 +163,9 @@ class CameraVisionTracker:
             char_weights = self.weights_path.parent / "char_detector.pt"
             if not char_weights.exists():
                 char_weights = Path(__file__).resolve().parent / "weights" / "char_detector.pt"
-            self.yolo_engine = get_yolo_char_engine(str(char_weights) if char_weights.exists() else None)
+            if not char_weights.exists():
+                return False
+            self.yolo_engine = get_yolo_char_engine(str(char_weights))
             return True
         except Exception:
             return False
