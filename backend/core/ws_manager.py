@@ -1,6 +1,7 @@
+import asyncio
 import json
 import logging
-from typing import List
+from typing import List, Optional
 from fastapi import WebSocket
 
 logger = logging.getLogger("campusgate.ws")
@@ -9,8 +10,16 @@ class ConnectionManager:
     """Manages active WebSocket connections for real-time dashboard and guard alerts."""
     def __init__(self):
         self.active_connections: List[WebSocket] = []
+        self._loop: Optional[asyncio.AbstractEventLoop] = None
+
+    def set_loop(self, loop: asyncio.AbstractEventLoop):
+        self._loop = loop
 
     async def connect(self, websocket: WebSocket):
+        try:
+            self._loop = asyncio.get_running_loop()
+        except RuntimeError:
+            pass
         await websocket.accept()
         self.active_connections.append(websocket)
         logger.info(f"WebSocket client connected. Total clients: {len(self.active_connections)}")
@@ -33,5 +42,14 @@ class ConnectionManager:
 
         for dead in dead_connections:
             self.disconnect(dead)
+
+    def broadcast_sync(self, message: dict):
+        """Thread-safe broadcast helper for background vision/stream threads."""
+        if not self.active_connections or self._loop is None or self._loop.is_closed():
+            return
+        try:
+            asyncio.run_coroutine_threadsafe(self.broadcast(message), self._loop)
+        except Exception as e:
+            logger.debug(f"Sync broadcast skipped: {e}")
 
 ws_manager = ConnectionManager()
