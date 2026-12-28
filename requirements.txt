@@ -14,3 +14,4 @@ opencv-python-headless>=4.8.0
 ultralytics>=8.0.0
 lap>=0.5.12
 easyocr>=1.7.0
+scipy>=1.10.0

@@ -1,11 +1,14 @@
 import uuid
 import time
 import math
+import logging
 from typing import List, Dict, Any, Tuple, Optional
 import numpy as np
 import cv2
 from pathlib import Path
 from ultralytics import YOLO
+
+logger = logging.getLogger("campusgate.vision.tracker")
 
 from backend.vision.quality_gate import PlateQualityGate
 from backend.vision.ocr_reader import PlateReadingAggregator, IndianPlateNormalizer, get_ocr_engine
@@ -138,8 +141,8 @@ class CameraVisionTracker:
             # 1. Initialize fallback engine so character reading is never dead
             try:
                 self.easyocr_engine = get_ocr_engine()
-            except Exception:
-                pass
+            except Exception as e:
+                logger.warning(f"EasyOCR standby engine failed to initialize for [{camera_id}]: {e}")
 
             # 2. Initialize primary YOLO Character Engine
             if self.engine_type == "yolo":
@@ -167,7 +170,8 @@ class CameraVisionTracker:
                 return False
             self.yolo_engine = get_yolo_char_engine(str(char_weights))
             return True
-        except Exception:
+        except Exception as e:
+            logger.warning(f"YOLO character engine failed to load for [{self.camera_id}]: {e}")
             return False
 
     def _maybe_recover_yolo_engine(self):

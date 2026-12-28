@@ -334,7 +334,7 @@ def update_topology(
 
     new_min = update_data.get("expected_travel_time_min", topo.expected_travel_time_min)
     new_max = update_data.get("expected_travel_time_max", topo.expected_travel_time_max)
-    if new_min > new_max:
+    if new_min is not None and new_max is not None and new_min > new_max:
         raise HTTPException(
             status_code=400,
             detail="expected_travel_time_min cannot be greater than expected_travel_time_max"
@@ -418,6 +418,8 @@ def create_camera(
 
     if camera.stream_url:
         camera_stream_pool.register_camera(camera.id, camera.stream_url, camera.name)
+        if camera.is_active:
+            camera_stream_pool.start_camera_worker(camera.id)
 
     return camera
 
@@ -447,6 +449,10 @@ def update_camera(
 
     if camera.stream_url:
         camera_stream_pool.register_camera(camera.id, camera.stream_url, camera.name)
+        if camera.is_active:
+            camera_stream_pool.start_camera_worker(camera.id)
+        else:
+            camera_stream_pool.unregister_camera(camera.id)
 
     return camera
 

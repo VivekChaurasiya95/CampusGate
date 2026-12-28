@@ -143,7 +143,7 @@ def normalize_stream_source(source: Union[str, int]) -> str:
         return str(int(src))
 
     # Existing local video file
-    if src.lower().endswith((".mp4", ".avi", ".mkv", ".mov", ".m4v")):
+    if src.lower().endswith((".mp4", ".avi", ".mkv", ".mov", ".m4v", ".webm")):
         return src
 
     # Already has protocol
@@ -453,7 +453,7 @@ class CameraStreamPool:
                 logger.warning(f"Could not open live grabber for {camera_id}: {e}")
 
         if grabber and grabber.is_opened():
-            ret, frame, capture_time = grabber.read()
+            ret, frame, capture_time = grabber.read_latest()
             if ret and frame is not None:
                 self._ensure_ai_worker(camera_id)
                 return True, frame, capture_time
@@ -461,6 +461,45 @@ class CameraStreamPool:
         # Fallback HUD frame
         fallback = generate_fallback_frame(name, "CONNECTING / RTSP SEARCH...")
         return False, fallback, time.time()
+
+    def start_camera_worker(self, camera_id: str) -> None:
+        """
+        Starts grabber + background ANPR scanning for a registered camera without
+        requiring an open browser tab and without blocking the caller.
+        """
+        with self._pool_lock:
+            source = self._sources.get(camera_id)
+            if not source:
+                return
+            existing = self._ai_threads.get(camera_id)
+            if existing and existing.is_alive():
+                return
+            self._last_demand[camera_id] = time.time()
+            stop_ev = threading.Event()
+            self._ai_stop_flags[camera_id] = stop_ev
+            t = threading.Thread(
+                target=self._ai_scan_loop,
+                args=(camera_id, stop_ev, True),
+                name=f"StreamANPR-{camera_id}",
+                daemon=True,
+            )
+            self._ai_threads[camera_id] = t
+            t.start()
+
+    def stop_all(self) -> None:
+        """Stops all active grabbers and background AI scanning threads."""
+        with self._pool_lock:
+            for stop_ev in self._ai_stop_flags.values():
+                stop_ev.set()
+            self._ai_stop_flags.clear()
+            self._ai_threads.clear()
+            grabbers = list(self._grabbers.values())
+            self._grabbers.clear()
+        for g in grabbers:
+            try:
+                g.stop()
+            except Exception:
+                pass
 
     def _ensure_ai_worker(self, camera_id: str) -> None:
         """Lazily starts a per-camera ANPR scanning thread when stream frames are demanded."""
@@ -473,49 +512,95 @@ class CameraStreamPool:
             self._ai_stop_flags[camera_id] = stop_ev
             t = threading.Thread(
                 target=self._ai_scan_loop,
-                args=(camera_id, stop_ev),
+                args=(camera_id, stop_ev, True),
                 name=f"StreamANPR-{camera_id}",
                 daemon=True,
             )
             self._ai_threads[camera_id] = t
             t.start()
 
-    def _ai_scan_loop(self, camera_id: str, stop_ev: threading.Event) -> None:
+    def _ai_scan_loop(self, camera_id: str, stop_ev: threading.Event, keep_alive: bool = True) -> None:
         """Runs throttled YOLO vehicle/plate detection + OCR on live stream snapshots."""
         tracker = None
-        try:
-            from backend.vision.tracker import CameraVisionTracker, VirtualEntryLine
-            if settings.WEIGHTS_PATH.exists():
-                tracker = CameraVisionTracker(
-                    camera_id=camera_id,
-                    weights_path=settings.WEIGHTS_PATH,
-                    conf_threshold=min(settings.DETECTION_CONF_THRESHOLD, 0.22),
-                    device="cpu",
-                    enable_ocr=True,
-                    imgsz=640,
-                    ocr_min_interval=0.15,
-                    enable_central_zoom=True,
-                )
-        except Exception as e:
-            logger.warning(f"Failed to initialize live ANPR tracker for {camera_id}: {e}")
+        if not settings.WEIGHTS_PATH.exists():
+            err_msg = f"YOLO weights file not found: {settings.WEIGHTS_PATH}"
+            logger.error(f"ANPR disabled for [{camera_id}]: {err_msg}")
             with self._pool_lock:
-                self._detections[camera_id] = {"ai_ready": False, "error": str(e), "vehicles": [], "plates": [], "updated_at": time.time()}
+                self._detections[camera_id] = {
+                    "ai_ready": False,
+                    "error": err_msg,
+                    "vehicles": [],
+                    "plates": [],
+                    "updated_at": time.time(),
+                }
             return
 
-        if tracker is None:
+        try:
+            from backend.vision.tracker import CameraVisionTracker, VirtualEntryLine
+            tracker = CameraVisionTracker(
+                camera_id=camera_id,
+                weights_path=settings.WEIGHTS_PATH,
+                conf_threshold=min(settings.DETECTION_CONF_THRESHOLD, 0.22),
+                device="cpu",
+                enable_ocr=True,
+                imgsz=640,
+                ocr_min_interval=0.15,
+                enable_central_zoom=True,
+            )
+            logger.info(f"Live ANPR tracker initialized for camera [{camera_id}]")
+        except Exception as e:
+            logger.warning(f"Failed to initialize live ANPR tracker for {camera_id}: {e}", exc_info=True)
+            with self._pool_lock:
+                self._detections[camera_id] = {
+                    "ai_ready": False,
+                    "error": str(e),
+                    "vehicles": [],
+                    "plates": [],
+                    "updated_at": time.time(),
+                }
             return
 
         frame_idx = 0
+        reconnect_delay = 2.0
         while not stop_ev.is_set():
             with self._pool_lock:
                 last_req = self._last_demand.get(camera_id, 0.0)
                 grabber = self._grabbers.get(camera_id)
+                source = self._sources.get(camera_id)
 
-            # Stop scanning if no client has requested frames for 25 seconds
-            if time.time() - last_req > 25.0 or grabber is None or not grabber.is_opened():
+            # Only exit on idle if keep_alive is False
+            if not keep_alive and (time.time() - last_req > 25.0):
                 break
 
-            ret, frame, _ = grabber.read()
+            if source is None:
+                break
+
+            # Ensure grabber is open (allows background 24/7 scanning & reconnects)
+            if grabber is None or not grabber.is_opened():
+                try:
+                    new_grabber = GrabberFactory.create(source)
+                    if new_grabber.start():
+                        with self._pool_lock:
+                            old_grabber = self._grabbers.get(camera_id)
+                            self._grabbers[camera_id] = new_grabber
+                        if old_grabber and old_grabber is not new_grabber:
+                            try:
+                                old_grabber.stop()
+                            except Exception:
+                                pass
+                        grabber = new_grabber
+                        reconnect_delay = 2.0
+                    else:
+                        time.sleep(reconnect_delay)
+                        reconnect_delay = min(reconnect_delay * 1.5, 15.0)
+                        continue
+                except Exception as e:
+                    logger.warning(f"Grabber reconnect failed for [{camera_id}]: {e}")
+                    time.sleep(reconnect_delay)
+                    reconnect_delay = min(reconnect_delay * 1.5, 15.0)
+                    continue
+
+            ret, frame, _ = grabber.read_latest()
             if not ret or frame is None:
                 time.sleep(0.1)
                 continue
@@ -571,7 +656,15 @@ class CameraStreamPool:
                                 )
                     del recent[10:]
             except Exception as e:
-                logger.debug(f"Live ANPR scan error on {camera_id}: {e}")
+                logger.warning(f"Live ANPR scan error on {camera_id}: {e}", exc_info=True)
+                with self._pool_lock:
+                    self._detections[camera_id] = {
+                        "ai_ready": False,
+                        "error": str(e),
+                        "vehicles": [],
+                        "plates": [],
+                        "updated_at": time.time(),
+                    }
 
             time.sleep(0.22)
 
@@ -771,7 +864,7 @@ class CameraStreamPool:
         last_frame_age_ms: Optional[float] = None
         frame_resolution: Optional[str] = None
 
-        if grabber and isinstance(grabber, ThreadedRTSPGrabber):
+        if grabber and isinstance(grabber, (ThreadedRTSPGrabber, DirectFrameGrabber)):
             with grabber._lock:
                 if grabber._latest_time > 0:
                     last_frame_age_ms = round((time.time() - grabber._latest_time) * 1000, 1)

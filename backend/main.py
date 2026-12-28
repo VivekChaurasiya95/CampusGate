@@ -95,15 +95,24 @@ async def on_startup():
     ws_manager.set_loop(asyncio.get_running_loop())
     from backend.core.database import SessionLocal
     from backend.api.cameras import cleanup_preexisting_test_cameras
+    from backend.models.camera import Camera
+    from backend.ingestion.stream_pool import camera_stream_pool
     db = SessionLocal()
     try:
         cleanup_preexisting_test_cameras(db)
+        active_cams = db.query(Camera).filter(Camera.is_active == True).all()
+        for cam in active_cams:
+            if cam.stream_url:
+                camera_stream_pool.register_camera(cam.id, cam.stream_url, cam.name)
+                camera_stream_pool.start_camera_worker(cam.id)
     finally:
         db.close()
     handoff_sweeper.start()
 
 @app.on_event("shutdown")
 def on_shutdown():
+    from backend.ingestion.stream_pool import camera_stream_pool
+    camera_stream_pool.stop_all()
     handoff_sweeper.stop()
 
 from fastapi.responses import FileResponse
