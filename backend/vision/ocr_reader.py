@@ -61,14 +61,10 @@ class IndianPlateNormalizer:
             if BHARAT_SERIES_REGEX.match(bh_candidate):
                 return bh_candidate, True, "BHARAT_CORRECTED"
 
-        # Strip prefixes like IND, 1ND, ID, ROM, 7D by locating state code
-        start_idx = -1
-        for st in INDIAN_STATE_CODES:
-            pos = cleaned.find(st)
-            if pos != -1 and (start_idx == -1 or pos < start_idx):
-                start_idx = pos
-
-        candidate = cleaned[start_idx:] if start_idx != -1 else cleaned
+        # Strip leading HSRP badge prefixes (IND, 1ND, ID, ROM) only at the start
+        candidate = re.sub(r"^(?:1ND|IND|ROM|ID)", "", cleaned)
+        if not candidate or len(candidate) < 5:
+            candidate = cleaned
 
         # Standard plate format correction: State(2) + District(1-2) + Series(0-3) + Number(4)
         if len(candidate) >= 7 and candidate[:2] in INDIAN_STATE_CODES:

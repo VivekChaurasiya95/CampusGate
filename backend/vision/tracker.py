@@ -261,17 +261,6 @@ class CameraVisionTracker:
         if not yolo_succeeded and self.easyocr_engine:
             try:
                 e_raw, e_norm, e_conf, e_valid = self.easyocr_engine.read_plate(read_crop)
-                # Deskew retry for tilted/angled plates: only when the plain
-                # read failed or is short, keep the better result.
-                if YOLO_CHAR_AVAILABLE and (not e_raw or len(e_raw) < 8 or not e_valid):
-                    try:
-                        deskewed = YOLOCharacterEngine.rectify_perspective_and_deskew(read_crop)
-                    except Exception:
-                        deskewed = None
-                    if deskewed is not None and deskewed.size > 0:
-                        d_raw, d_norm, d_conf, d_valid = self.easyocr_engine.read_plate(deskewed)
-                        if d_raw and ((d_valid and not e_valid) or len(d_raw) > len(e_raw or "")):
-                            e_raw, e_norm, e_conf, e_valid = d_raw, d_norm, d_conf, d_valid
                 if e_raw and len(e_raw) >= 4:
                     raw_ocr, norm_ocr, ocr_conf, is_valid = e_raw, e_norm, e_conf, e_valid
             except Exception:
@@ -347,36 +336,34 @@ class CameraVisionTracker:
             track_info["last_ocr_time"] = now_wall
             read_crop = upscale_small_crop(padded)
             raw_ocr, norm_ocr, ocr_conf, is_valid, engine_label = self._read_plate_crop(read_crop)
-            # Second-chance wide retry: detector boxes on long-strip or tilted
-            # plates can clip end/corner characters. When the first read is
-            # short or invalid, retry once on a wider context crop and keep
-            # the better result (valid beats invalid, longer beats shorter).
-            if raw_ocr and (not is_valid or len(raw_ocr) < 9):
+            # Single fallback retry on a wider context crop only if primary read failed completely
+            if not raw_ocr or len(raw_ocr) < 4:
                 box_aspect = (px2 - px1) / max(py2 - py1, 1)
-                wide_pad_x = 0.50 if box_aspect > 3.5 else 0.35
+                wide_pad_x = 0.45 if box_aspect > 3.5 else 0.30
                 wide = padded_plate_crop(view, [px1, py1, px2, py2],
-                                         pad_x_ratio=wide_pad_x, pad_y_ratio=0.30)
+                                         pad_x_ratio=wide_pad_x, pad_y_ratio=0.25)
                 if wide.size > 0 and wide.shape[1] > padded.shape[1]:
                     w_raw, w_norm, w_conf, w_valid, w_eng = self._read_plate_crop(
                         upscale_small_crop(wide)
                     )
-                    if w_raw and ((w_valid and not is_valid) or len(w_raw) > len(raw_ocr)):
+                    if w_raw and len(w_raw) > len(raw_ocr or ""):
                         raw_ocr, norm_ocr, ocr_conf, is_valid, engine_label = (
                             w_raw, w_norm, w_conf, w_valid, w_eng
                         )
-            # Motion-deblur retry: fast vehicles smear strokes along the travel
-            # direction. When the crop meters blurry and the read is poor,
-            # retry once on a deblurred representation and keep the better.
-            if (not raw_ocr or not is_valid or len(raw_ocr) < 9) and metrics.get(
-                    "laplacian_var", 999.0) < self.quality_gate.blur_threshold:
-                d_raw, d_norm, d_conf, d_valid, d_eng = self._read_plate_crop(
-                    deblur_motion_crop(read_crop)
-                )
-                if d_raw and ((d_valid and not is_valid) or len(d_raw) > len(raw_ocr or "")):
-                    raw_ocr, norm_ocr, ocr_conf, is_valid, engine_label = (
-                        d_raw, d_norm, d_conf, d_valid, d_eng
-                    )
             if raw_ocr and ocr_conf >= READ_MIN_CONFIDENCE:
+                # Prevent cross-vehicle plate bleed if ByteTrack reused a track ID
+                prev_plate = track_info.get("last_known_plate")
+                clean_new = IndianPlateNormalizer.clean_text(raw_ocr)
+                if prev_plate and len(clean_new) >= 5 and len(prev_plate) >= 5:
+                    overlap = sum(1 for c in set(clean_new) if c in prev_plate) / max(len(set(clean_new)), 1)
+                    if overlap < 0.30:
+                        track_info["mismatch_streak"] = track_info.get("mismatch_streak", 0) + 1
+                        if track_info["mismatch_streak"] >= 2 and not track_info["aggregator"].is_latched:
+                            track_info["aggregator"] = PlateReadingAggregator(track_info["session_id"])
+                            track_info["last_known_plate"] = None
+                            track_info["mismatch_streak"] = 0
+                    else:
+                        track_info["mismatch_streak"] = 0
                 track_info["aggregator"].add_reading(raw_ocr, ocr_conf, qscore, engine_source=engine_label)
 
         # Refresh consensus every snapshot so locks surface within 2-3 frames.
