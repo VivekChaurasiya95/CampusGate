@@ -7,6 +7,7 @@ import numpy as np
 import cv2
 from pathlib import Path
 from ultralytics import YOLO
+from ultralytics.engine.results import Results
 
 logger = logging.getLogger("campusgate.vision.tracker")
 
@@ -203,8 +204,11 @@ class CameraVisionTracker:
         veh_lower_crop_sharp, (crop_x1, crop_y1) = zoom_input
 
         # Predict plate inside zoomed crop with lower threshold
-        zoom_res = self.model.predict(veh_lower_crop_sharp, conf=0.22, imgsz=self.imgsz, verbose=False)[0]
-        if zoom_res.boxes is not None and len(zoom_res.boxes) > 0:
+        zoom_res = next(
+            iter(self.model.predict(veh_lower_crop_sharp, conf=0.22, imgsz=self.imgsz, verbose=False)),
+            None,
+        )
+        if isinstance(zoom_res, Results) and zoom_res.boxes is not None and len(zoom_res.boxes) > 0:
             for zbox in zoom_res.boxes:
                 zcls = int(zbox.cls[0])
                 zconf = float(zbox.conf[0])
@@ -224,10 +228,15 @@ class CameraVisionTracker:
         roi, (zx1, zy1, _, _) = central_zoom_roi(view)
         if roi.size == 0:
             return found
-        zoom_res = self.model.predict(
-            roi, conf=max(0.14, self.conf_threshold - 0.05), imgsz=self.imgsz, verbose=False
-        )[0]
-        if zoom_res.boxes is not None and len(zoom_res.boxes) > 0:
+        zoom_res = next(
+            iter(
+                self.model.predict(
+                    roi, conf=max(0.14, self.conf_threshold - 0.05), imgsz=self.imgsz, verbose=False
+                )
+            ),
+            None,
+        )
+        if isinstance(zoom_res, Results) and zoom_res.boxes is not None and len(zoom_res.boxes) > 0:
             for zbox in zoom_res.boxes:
                 zcls = int(zbox.cls[0])
                 zconf = float(zbox.conf[0])
@@ -253,7 +262,9 @@ class CameraVisionTracker:
         if self.yolo_engine:
             try:
                 raw_ocr, norm_ocr, ocr_conf, is_valid, _ = self.yolo_engine.read_plate(read_crop)
-                if raw_ocr and len(raw_ocr) >= 4:
+                if raw_ocr and len(raw_ocr) >= 4 and (
+                    (is_valid and ocr_conf >= 0.45) or (norm_ocr and len(norm_ocr) >= 6 and ocr_conf >= 0.55)
+                ):
                     yolo_succeeded = True
             except Exception:
                 yolo_succeeded = False
@@ -262,11 +273,14 @@ class CameraVisionTracker:
             try:
                 e_raw, e_norm, e_conf, e_valid = self.easyocr_engine.read_plate(read_crop)
                 if e_raw and len(e_raw) >= 4:
-                    raw_ocr, norm_ocr, ocr_conf, is_valid = e_raw, e_norm, e_conf, e_valid
+                    # Pick EasyOCR if it is valid, or if YOLO had no valid/high-conf read
+                    if e_valid or not raw_ocr or e_conf > ocr_conf:
+                        raw_ocr, norm_ocr, ocr_conf, is_valid = e_raw, e_norm, e_conf, e_valid
+                        return raw_ocr, norm_ocr, ocr_conf, is_valid, "EASYOCR"
             except Exception:
                 pass
 
-        engine_label = "YOLO" if yolo_succeeded else "EASYOCR"
+        engine_label = "YOLO" if yolo_succeeded else ("YOLO_LOWCONF" if raw_ocr else "NONE")
         return raw_ocr, norm_ocr, ocr_conf, is_valid, engine_label
 
     def _process_plate_for_track(
@@ -285,7 +299,7 @@ class CameraVisionTracker:
         Works only on the snapshot view. Updates the track aggregator and
         consensus in place. Returns the plate_crop_info dict (or None).
         """
-        px1, py1, px2, py2 = [int(v) for v in plate_box]
+        px1, py1, px2, py2 = plate_box[:4]
         padded = padded_plate_crop(view, [px1, py1, px2, py2])
         if padded.size == 0:
             return None
@@ -546,30 +560,43 @@ class CameraVisionTracker:
         now_wall = time.time()
 
         try:
-            results = self.model.track(
-                source=view,
-                conf=self.conf_threshold,
-                imgsz=self.imgsz,
-                device=self.device,
-                persist=True,
-                tracker="bytetrack.yaml",
-                verbose=False
-            )[0]
+            results = next(
+                iter(
+                    self.model.track(
+                        source=view,
+                        conf=self.conf_threshold,
+                        imgsz=self.imgsz,
+                        device=self.device,
+                        persist=True,
+                        tracker="bytetrack.yaml",
+                        verbose=False
+                    )
+                ),
+                None,
+            )
         except Exception:
             try:
-                results = self.model.predict(
-                    source=view, conf=self.conf_threshold, imgsz=self.imgsz, verbose=False
-                )[0]
+                results = next(
+                    iter(
+                        self.model.predict(
+                            source=view, conf=self.conf_threshold, imgsz=self.imgsz, verbose=False
+                        )
+                    ),
+                    None,
+                )
             except Exception:
-                return {
-                    "camera_id": self.camera_id,
-                    "frame_idx": snapshot.frame_idx,
-                    "snapshot_id": snapshot.snapshot_id,
-                    "observations": [],
-                    "events": [],
-                    "vehicles": [],
-                    "plates": []
-                }
+                results = None
+
+        if not isinstance(results, Results):
+            return {
+                "camera_id": self.camera_id,
+                "frame_idx": snapshot.frame_idx,
+                "snapshot_id": snapshot.snapshot_id,
+                "observations": [],
+                "events": [],
+                "vehicles": [],
+                "plates": []
+            }
 
         vehicles_in_frame: List[Dict[str, Any]] = []
         plates_in_frame: List[Dict[str, Any]] = []
@@ -682,26 +709,8 @@ class CameraVisionTracker:
             positions = track_info["positions"]
             bottom_center = positions[-1]
 
-            # Virtual Line Crossing Check
-            if not track_info["has_crossed"] and len(positions) >= 2:
-                crossed, direction = self.entry_line.has_crossed(positions[-2], positions[-1])
-                if crossed:
-                    track_info["has_crossed"] = True
-                    track_info["direction"] = direction
-                    consensus_plate, avg_conf, is_valid = track_info["aggregator"].get_consensus()
-                    events.append({
-                        "event_type": "ENTRY_CROSSED",
-                        "camera_id": self.camera_id,
-                        "track_id": track_id,
-                        "session_id": track_info["session_id"],
-                        "direction": direction,
-                        "position": bottom_center,
-                        "plate": consensus_plate,
-                        "plate_conf": avg_conf,
-                        "is_valid_format": is_valid
-                    })
-
             # Associated plate crop (post-processed from the snapshot view only)
+            # Run BEFORE line-crossing check so the crossing event includes this frame's plate read
             associated_plate_crop = None
             if track_id in matched_plates_by_veh:
                 m = matched_plates_by_veh[track_id]
@@ -724,6 +733,25 @@ class CameraVisionTracker:
                         "focal_zone": associated_plate_crop["focal_zone"],
                         "source": "vehicle",
                         "vehicle_track_id": track_id
+                    })
+
+            # Virtual Line Crossing Check
+            if not track_info["has_crossed"] and len(positions) >= 2:
+                crossed, direction = self.entry_line.has_crossed(positions[-2], positions[-1])
+                if crossed:
+                    track_info["has_crossed"] = True
+                    track_info["direction"] = direction
+                    consensus_plate, avg_conf, is_valid = track_info["aggregator"].get_consensus()
+                    events.append({
+                        "event_type": "ENTRY_CROSSED",
+                        "camera_id": self.camera_id,
+                        "track_id": track_id,
+                        "session_id": track_info["session_id"],
+                        "direction": direction,
+                        "position": bottom_center,
+                        "plate": consensus_plate or track_info.get("last_known_plate"),
+                        "plate_conf": avg_conf,
+                        "is_valid_format": is_valid
                     })
 
             vehicles_out.append({
