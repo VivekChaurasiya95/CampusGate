@@ -243,13 +243,15 @@ class StreamIngestionWorker:
             for event in results["events"]:
                 if event["event_type"] == "ENTRY_CROSSED" and camera.physical_role == "ENTRY":
                     plate = event.get("plate")
+                    plate_conf = float(event.get("plate_conf") or 0.0)
                     is_valid = event.get("is_valid_format", False)
+                    has_readable_plate = bool(plate and len(plate) >= 4 and (is_valid or plate_conf >= 0.45))
                     obs = obs_dict.get(event["track_id"])
 
-                    identity_status = "IDENTIFIED" if (plate and is_valid) else "HANDOFF_PENDING"
+                    identity_status = "IDENTIFIED" if (plate and is_valid) else ("REVIEW_REQUIRED" if has_readable_plate else "HANDOFF_PENDING")
                     authorization_state = "REVIEW_REQUIRED"
 
-                    if plate and is_valid:
+                    if has_readable_plate:
                         auth_rec = db.query(AuthorizedVehicle).filter(
                             AuthorizedVehicle.registration_number == plate,
                             AuthorizedVehicle.is_active == True
@@ -264,12 +266,12 @@ class StreamIngestionWorker:
                             obs.plate_crop_path = disk_path
 
                     entry = VehicleEntryEvent(
-                        registration_number=plate if is_valid else None,
+                        registration_number=plate if has_readable_plate else None,
                         first_observed_at=now,
                         entry_confirmed_at=now,
                         identity_status=identity_status,
                         authorization_state=authorization_state,
-                        resolution_method="DIRECT_ENTRY_OCR" if (plate and is_valid) else None,
+                        resolution_method="DIRECT_ENTRY_OCR" if has_readable_plate else None,
                         primary_camera_id=self.camera_id,
                         primary_observation_id=obs.id if obs else None
                     )
