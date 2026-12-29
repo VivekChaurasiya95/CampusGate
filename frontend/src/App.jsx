@@ -518,7 +518,7 @@ export default function App() {
                   cameras={cameras}
                   onAllowEntry={async () => {
                     await handleBarrierAction('OPEN');
-                    handleTriggerSimulation();
+                    showToast('Entry Granted - Gate Barrier Raised', 'success');
                   }}
                   onRejectEntry={async () => {
                     await handleBarrierAction('CLOSE');
