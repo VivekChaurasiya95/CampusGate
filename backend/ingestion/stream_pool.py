@@ -247,6 +247,8 @@ def probe_camera_connection(stream_source: str, timeout_seconds: float = 3.0) ->
 
     # Fast TCP pre-flight socket check for network cameras
     if protocol in ["RTSP", "HTTP/MJPEG"]:
+        host: Optional[str] = None
+        port: Optional[int] = None
         try:
             parsed = urlparse(norm_url)
             host = parsed.hostname
@@ -347,7 +349,7 @@ def probe_camera_connection(stream_source: str, timeout_seconds: float = 3.0) ->
         ret_enc, thumb_buf = cv2.imencode(".jpg", thumb, [cv2.IMWRITE_JPEG_QUALITY, 70])
         b64_thumb = ""
         if ret_enc:
-            b64_thumb = f"data:image/jpeg;base64,{base64.b64encode(thumb_buf).decode('utf-8')}"
+            b64_thumb = f"data:image/jpeg;base64,{base64.b64encode(thumb_buf.tobytes()).decode('utf-8')}"
 
         return {
             "success": True,
@@ -381,20 +383,30 @@ class CameraStreamPool:
     """
     _instance = None
     _lock = threading.Lock()
+    _grabbers: Dict[str, BaseFrameGrabber]
+    _sources: Dict[str, str]
+    _names: Dict[str, str]
+    _detections: Dict[str, dict]
+    _recent_plates: Dict[str, list]
+    _ai_threads: Dict[str, threading.Thread]
+    _ai_stop_flags: Dict[str, threading.Event]
+    _last_demand: Dict[str, float]
+    _pool_lock: threading.Lock
 
     def __new__(cls):
         with cls._lock:
             if cls._instance is None:
-                cls._instance = super(CameraStreamPool, cls).__new__(cls)
-                cls._instance._grabbers: Dict[str, BaseFrameGrabber] = {}
-                cls._instance._sources: Dict[str, str] = {}
-                cls._instance._names: Dict[str, str] = {}
-                cls._instance._detections: Dict[str, dict] = {}
-                cls._instance._recent_plates: Dict[str, list] = {}
-                cls._instance._ai_threads: Dict[str, threading.Thread] = {}
-                cls._instance._ai_stop_flags: Dict[str, threading.Event] = {}
-                cls._instance._last_demand: Dict[str, float] = {}
-                cls._instance._pool_lock = threading.Lock()
+                inst = super(CameraStreamPool, cls).__new__(cls)
+                inst._grabbers = {}
+                inst._sources = {}
+                inst._names = {}
+                inst._detections = {}
+                inst._recent_plates = {}
+                inst._ai_threads = {}
+                inst._ai_stop_flags = {}
+                inst._last_demand = {}
+                inst._pool_lock = threading.Lock()
+                cls._instance = inst
         return cls._instance
 
     def register_camera(self, camera_id: str, stream_url: str, name: str = "") -> None:
@@ -732,7 +744,8 @@ class CameraStreamPool:
                 if not cam:
                     return
 
-                now_dt = datetime.utcnow()
+                from datetime import timezone
+                now_dt = datetime.now(timezone.utc)
                 crop_path_str = None
                 if crop_img is not None and crop_img.size > 0:
                     from backend.ingestion.crop_manager import crop_manager
