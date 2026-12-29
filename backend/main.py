@@ -6,6 +6,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from contextlib import asynccontextmanager
 from typing import Dict, Any
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Request, Depends, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -18,10 +19,43 @@ from backend.core.auth import get_current_user
 from backend.api import cameras, authorized, entries, vision, auth, gate
 from backend.reconciliation.sweeper import handoff_sweeper
 
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    import asyncio
+    init_db()
+    ws_manager.set_loop(asyncio.get_running_loop())
+    from backend.core.database import SessionLocal
+    from backend.api.cameras import cleanup_preexisting_test_cameras
+    from backend.models.camera import Camera
+    from backend.ingestion.stream_pool import camera_stream_pool
+    db = SessionLocal()
+    try:
+        if settings.CLEANUP_DEMO_CAMERAS:
+            cleanup_preexisting_test_cameras(db)
+        active_cams = db.query(Camera).filter(Camera.is_active == True).all()
+        for cam in active_cams:
+            if cam.stream_url:
+                camera_stream_pool.register_camera(cam.id, cam.stream_url, cam.name)
+                if settings.ENABLE_IN_PROCESS_ANPR:
+                    camera_stream_pool.start_camera_worker(cam.id)
+    finally:
+        db.close()
+    handoff_sweeper.start()
+    ws_manager.start_redis_listener()
+    try:
+        yield
+    finally:
+        ws_manager.stop_redis_listener()
+        camera_stream_pool.stop_all()
+        handoff_sweeper.stop()
+
+
 app = FastAPI(
     title="Campus Gate - Central Vehicle Auditing Server",
     description="Multi-Camera Vehicle Identification and Entry Auditing API based on Final Project Blueprint.",
-    version="1.0.0"
+    version="1.0.0",
+    lifespan=lifespan,
 )
 
 # CORS setup - Hardened to disallow unrestricted wildcard origins with credentials
@@ -87,33 +121,6 @@ async def websocket_live_feed(websocket: WebSocket):
         ws_manager.disconnect(websocket)
     except Exception:
         ws_manager.disconnect(websocket)
-
-@app.on_event("startup")
-async def on_startup():
-    import asyncio
-    init_db()
-    ws_manager.set_loop(asyncio.get_running_loop())
-    from backend.core.database import SessionLocal
-    from backend.api.cameras import cleanup_preexisting_test_cameras
-    from backend.models.camera import Camera
-    from backend.ingestion.stream_pool import camera_stream_pool
-    db = SessionLocal()
-    try:
-        cleanup_preexisting_test_cameras(db)
-        active_cams = db.query(Camera).filter(Camera.is_active == True).all()
-        for cam in active_cams:
-            if cam.stream_url:
-                camera_stream_pool.register_camera(cam.id, cam.stream_url, cam.name)
-                camera_stream_pool.start_camera_worker(cam.id)
-    finally:
-        db.close()
-    handoff_sweeper.start()
-
-@app.on_event("shutdown")
-def on_shutdown():
-    from backend.ingestion.stream_pool import camera_stream_pool
-    camera_stream_pool.stop_all()
-    handoff_sweeper.stop()
 
 from fastapi.responses import FileResponse
 

@@ -37,9 +37,16 @@ def list_authorized_vehicles(
     role = (current_user.get("role") or "").lower()
     is_admin_or_guard = role in ["admin", "guard"] or current_user.get("is_superadmin")
     if not is_admin_or_guard:
-        # Non-operators can only view vehicles registered to their own identity
+        # Non-operators can only view vehicles registered to their own email (legacy fallback on owner_name)
+        user_email = (current_user.get("email") or "").strip().lower()
         user_name = current_user.get("name") or ""
-        query = query.filter(AuthorizedVehicle.owner_name == user_name)
+        if user_email:
+            query = query.filter(
+                (AuthorizedVehicle.owner_email == user_email)
+                | ((AuthorizedVehicle.owner_email == None) & (AuthorizedVehicle.owner_name == user_name))
+            )
+        else:
+            query = query.filter(AuthorizedVehicle.owner_name == user_name)
 
     if search:
         query = query.filter(AuthorizedVehicle.registration_number.ilike(f"%{search}%"))
@@ -50,7 +57,7 @@ def list_authorized_vehicles(
 def register_authorized_vehicle(
     payload: AuthorizedVehicleCreate,
     db: Session = Depends(get_db),
-    current_user: Optional[Dict[str, Any]] = Depends(get_optional_current_user)
+    current_user: Dict[str, Any] = Depends(get_current_user)
 ):
     raw_plate = payload.registration_number or payload.plate_number
     if not raw_plate:
@@ -67,11 +74,14 @@ def register_authorized_vehicle(
     if current_user:
         role = (current_user.get("role") or "").lower()
         email = (current_user.get("email") or "").strip().lower()
+        if email and not data.get("owner_email"):
+            data["owner_email"] = email
         if email and not data.get("notes"):
             data["notes"] = f"Registered by {email}"
         if role not in ["admin", "guard"] and not current_user.get("is_superadmin"):
             # Enforce that regular users register under their own identity
             data["owner_name"] = current_user.get("name", data.get("owner_name"))
+            data["owner_email"] = email
             data["owner_role"] = current_user.get("role", "student")
             data["department"] = current_user.get("department", data.get("department"))
 

@@ -6,6 +6,7 @@ class AuthorizedVehicleBase(BaseModel):
     registration_number: Optional[str] = None
     plate_number: Optional[str] = None
     owner_name: str
+    owner_email: Optional[str] = None
     owner_role: str = "FACULTY"
     department: Optional[str] = None
     vehicle_type: str = "CAR"
@@ -28,6 +29,7 @@ class AuthorizedVehicleCreate(AuthorizedVehicleBase):
 
 class AuthorizedVehicleUpdate(BaseModel):
     owner_name: Optional[str] = None
+    owner_email: Optional[str] = None
     owner_role: Optional[str] = None
     department: Optional[str] = None
     vehicle_type: Optional[str] = None

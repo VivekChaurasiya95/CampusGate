@@ -462,15 +462,16 @@ export async function getEntriesSummary() {
       return await res.json();
     }
   } catch (err) {
-    console.warn('Backend summary offline, using fallback:', err.message);
+    console.warn('Backend summary offline:', err.message);
   }
   return {
-    total_entries: 142,
-    authorized_count: 128,
-    unauthorized_count: 10,
-    review_required_count: 4,
+    total_entries: 0,
+    authorized_count: 0,
+    unauthorized_count: 0,
+    review_required_count: 0,
     unresolved_count: 0,
-    handoff_pending_count: 0
+    handoff_pending_count: 0,
+    offline: true
   };
 }
 
@@ -552,12 +553,14 @@ export async function getEntries(limit = 30) {
           review_reason: e.review_notes || e.review_reason || 'Campus Gate Ingress Verified',
           first_seen_at: e.first_observed_at || e.first_seen_at || new Date().toISOString(),
           camera_name: e.primary_camera_id || 'Entry Gate',
-          vehicle_type: 'Car',
-          make_model: 'Campus Vehicle',
-          color: 'White',
-          owner_name: 'Registered Member',
-          associated_person: 'Campus Resident',
-          image_url: e.plate_crop_path ? `${API_BASE}/vision/crops/${encodeURIComponent(e.plate_crop_path)}` : null,
+          vehicle_type: e.vehicle_type || 'Unknown',
+          make_model: e.make_model || 'Unregistered',
+          color: e.color || '--',
+          owner_name: e.owner_name || 'Unregistered',
+          associated_person: e.associated_person || '--',
+          image_url: e.plate_crop_path
+            ? `${API_BASE}/vision/crops/${String(e.plate_crop_path).replace(/^\/+/, '').split('/').map(encodeURIComponent).join('/')}`
+            : null,
           timeline: [
             { time: new Date(e.first_observed_at || e.first_seen_at || Date.now()).toLocaleTimeString(), location: e.primary_camera_id || 'Entry Gate', action: e.authorization_state || 'AUTHORIZED', status: (e.authorization_state || 'authorized').toLowerCase() }
           ]
@@ -834,34 +837,21 @@ export async function fetchAuthPersonas() {
 }
 
 export async function loginWithOAuth(provider = 'google', personaEmail = null, targetRole = null) {
-  try {
-    const res = await fetch(`${API_BASE}/auth/oauth/google`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        email: personaEmail,
-        role: targetRole,
-        credential: 'mock-oauth-google-token'
-      })
-    });
-    if (res.ok) {
-      const data = await res.json();
-      setStoredAuth(data.access_token, data.user);
-      return data;
-    }
-  } catch (e) {
-    console.error('OAuth request failed:', e);
+  const res = await fetch(`${API_BASE}/auth/oauth/google`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      email: personaEmail,
+      role: targetRole,
+      credential: 'mock-oauth-google-token'
+    })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.detail || `OAuth login failed: HTTP ${res.status}`);
   }
-
-  // Graceful local offline fallback
-  const personas = await fetchAuthPersonas();
-  const matched = personas.find(p => p.role === (targetRole || 'user')) || personas[0];
-  const fallbackData = {
-    access_token: 'mock-jwt-token-campusgate',
-    user: matched
-  };
-  setStoredAuth(fallbackData.access_token, fallbackData.user);
-  return fallbackData;
+  setStoredAuth(data.access_token, data.user);
+  return data;
 }
 
 
@@ -984,9 +974,73 @@ export async function getUsersRoster() {
 }
 
 export async function getCameraDetections(cameraId) {
-  const res = await fetch(`${API_BASE}/cameras/${encodeURIComponent(cameraId)}/detections`);
+  const res = await fetch(`${API_BASE}/cameras/${encodeURIComponent(cameraId)}/detections`, {
+    headers: getAuthHeaders()
+  });
   if (!res.ok) {
     return null;
   }
   return await res.json();
+}
+
+export async function getStreamToken() {
+  if (!getStoredAuthToken()) return null;
+  try {
+    const res = await fetch(`${API_BASE}/cameras/stream-token`, {
+      headers: getAuthHeaders()
+    });
+    if (res.ok) {
+      const data = await res.json();
+      return data.token || null;
+    }
+  } catch (err) {
+    console.warn('Stream token fetch failed:', err.message);
+  }
+  return null;
+}
+
+export async function getHandoffs(limit = 20) {
+  if (!getStoredAuthToken()) return [];
+  try {
+    const res = await fetch(`${API_BASE}/entries/handoffs?limit=${encodeURIComponent(limit)}`, {
+      headers: getAuthHeaders()
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data)) return data;
+    }
+  } catch (err) {
+    console.warn('Backend handoffs fetch failed:', err.message);
+  }
+  return [];
+}
+
+export async function scanFrame(imageBlob) {
+  const formData = new FormData();
+  formData.append('file', imageBlob, 'frame.jpg');
+  const res = await fetch(`${API_BASE}/vision/scan-frame`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    body: formData
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.detail || `Frame scan failed: HTTP ${res.status}`);
+  }
+  return data;
+}
+
+export async function scanVideo(videoFile, maxSamples = 20) {
+  const formData = new FormData();
+  formData.append('file', videoFile);
+  const res = await fetch(`${API_BASE}/vision/scan-video?max_samples=${encodeURIComponent(maxSamples)}`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    body: formData
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.detail || `Video scan failed: HTTP ${res.status}`);
+  }
+  return data;
 }

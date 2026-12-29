@@ -34,10 +34,9 @@ RUN pip install --no-cache-dir \
 
 # Copy backend application source code and model weights
 COPY backend/ /app/backend/
-COPY ml_training/ /app/ml_training/
 
-# Create directory for runtime vehicle crop snapshots and assign non-root system user
-RUN mkdir -p /app/backend/static \
+# Create runtime directories for vehicle crops and cached EasyOCR weights
+RUN mkdir -p /app/backend/static /app/.easyocr \
     && useradd -u 10001 -m -s /bin/bash appuser \
     && chown -R appuser:appuser /app
 

@@ -86,16 +86,19 @@ class ReconciliationEngine:
         if not candidates:
             return {"matched": False, "reason": "No active travel-window match"}
 
-        if len(candidates) > 1 and not plate_reading:
-            # Ambiguity: Multiple pending entries within overlapping travel time window!
+        if len(candidates) > 1:
+            # Ambiguity: Multiple pending entries within overlapping travel time window.
+            # Never guess candidates[0] arbitrarily; flag for review.
             for h in candidates:
                 h.status = "AMBIGUOUS"
                 h.entry_event.identity_status = "REVIEW_REQUIRED"
-                h.resolution_reason = "Multiple candidate vehicles within overlapping travel window."
+                h.resolution_reason = (
+                    f"Multiple candidate vehicles ({len(candidates)}) within overlapping travel window."
+                )
             self.db.commit()
             return {"matched": False, "status": "AMBIGUOUS", "candidates_count": len(candidates)}
 
-        # Single candidate or confirmed plate match
+        # Single unambiguous candidate
         target_handoff = candidates[0]
         entry = target_handoff.entry_event
 

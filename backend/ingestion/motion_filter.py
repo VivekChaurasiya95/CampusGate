@@ -44,7 +44,6 @@ class MotionPreFilter:
             return False
 
         # Downscale to 320x180 for sub-millisecond OpenCV math (< 0.4ms)
-        h, w = frame.shape[:2]
         small = cv2.resize(frame, (320, 180), interpolation=cv2.INTER_AREA)
         gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
         blurred = cv2.GaussianBlur(gray, (9, 9), 0)

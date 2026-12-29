@@ -738,7 +738,7 @@ export default function AddCameraModal({ isOpen, onClose, onAddCamera }) {
                   position: 'absolute',
                   top: '8px',
                   right: '8px',
-                  backgroundColor: testResult?.preview_thumbnail ? 'rgba(16, 185, 129, 0.9)' : 'rgba(239, 68, 68, 0.9)',
+                  backgroundColor: testResult?.preview_thumbnail ? 'rgba(16, 185, 129, 0.9)' : 'rgba(245, 158, 11, 0.9)',
                   color: '#fff',
                   fontSize: '9px',
                   fontWeight: 800,
@@ -746,7 +746,7 @@ export default function AddCameraModal({ isOpen, onClose, onAddCamera }) {
                   borderRadius: '4px',
                   letterSpacing: '0.5px'
                 }}>
-                  {testResult?.preview_thumbnail ? 'FEED VERIFIED ● CAPTURED' : 'REC ● LIVE'}
+                  {testResult?.preview_thumbnail ? 'FEED VERIFIED ● CAPTURED' : 'PREVIEW (NOT TESTED)'}
                 </div>
 
                 <div style={{
@@ -762,7 +762,7 @@ export default function AddCameraModal({ isOpen, onClose, onAddCamera }) {
                   pointerEvents: 'none'
                 }}>
                   <span>STREAM: {streamUrl.slice(0, 32)}...</span>
-                  <span>SYNC OK (1.4ms)</span>
+                  <span>{testResult?.latency_ms ? `${testResult.latency_ms}ms` : 'CLICK TEST FEED'}</span>
                 </div>
               </div>
             </div>

@@ -18,6 +18,15 @@ from backend.ingestion.stream_worker import StreamIngestionWorker
 logger = logging.getLogger("campusgate.multirunner")
 
 
+def _publish_worker_event(event: dict) -> None:
+    """Publishes worker events to Redis Pub/Sub so FastAPI WebSocket clients receive them live."""
+    try:
+        from backend.core.ws_manager import ws_manager
+        ws_manager.publish_event(event)
+    except Exception as exc:
+        logger.debug(f"Worker event publish skipped: {exc}")
+
+
 def _run_worker_process(camera_id: str, stream_source: str, target_fps: float):
     """Entrypoint executed inside each isolated OS process."""
     logging.basicConfig(
@@ -27,7 +36,8 @@ def _run_worker_process(camera_id: str, stream_source: str, target_fps: float):
     worker = StreamIngestionWorker(
         camera_id=camera_id,
         stream_source=stream_source,
-        target_fps=target_fps
+        target_fps=target_fps,
+        event_callback=_publish_worker_event,
     )
     try:
         worker.run()

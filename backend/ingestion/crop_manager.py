@@ -111,10 +111,11 @@ class HybridCropManager:
                 logger.warning(f"Failed to write crop to Redis: {e}")
                 self._in_memory_cache[crop_ref] = jpeg_bytes
         else:
-            # Keep cache bounded to 2000 most recent crops in memory
+            # Keep cache bounded to 2000 most recent crops in memory (evict both dicts together)
             if len(self._in_memory_cache) > 2000:
                 oldest_key = next(iter(self._in_memory_cache))
                 self._in_memory_cache.pop(oldest_key, None)
+                self._best_scores.pop(oldest_key, None)
             self._in_memory_cache[crop_ref] = jpeg_bytes
 
         return crop_ref

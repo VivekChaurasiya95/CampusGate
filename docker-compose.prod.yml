@@ -69,12 +69,14 @@ services:
       - CORS_ORIGINS=${CORS_ORIGINS}
       - DETECTION_CONF_THRESHOLD=${DETECTION_CONF_THRESHOLD:-0.35}
       - PLATE_QUALITY_MIN_SCORE=${PLATE_QUALITY_MIN_SCORE:-0.40}
+      - ENABLE_IN_PROCESS_ANPR=false
       - JWT_SECRET_KEY=${JWT_SECRET_KEY:-campusgate_super_secret_jwt_key_2026_ai}
       - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}
       - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET}
       - SUPERADMIN_EMAILS=${SUPERADMIN_EMAILS}
     volumes:
       - campusgate_static_crops:/app/backend/static
+      - campusgate_easyocr_cache:/app/.easyocr
     networks:
       - campusgate-net
 
@@ -103,6 +105,7 @@ services:
       - PLATE_QUALITY_MIN_SCORE=${PLATE_QUALITY_MIN_SCORE:-0.40}
     volumes:
       - campusgate_static_crops:/app/backend/static
+      - campusgate_easyocr_cache:/app/.easyocr
     healthcheck:
       test: ["CMD-SHELL", "python -c \"import glob; assert any('multi_runner' in open(f, 'rb').read().decode('utf-8', 'ignore') for f in glob.glob('/proc/[0-9]*/cmdline'))\""]
       interval: 30s
@@ -144,6 +147,8 @@ volumes:
     name: campusgate_redis_data
   campusgate_static_crops:
     name: campusgate_static_crops
+  campusgate_easyocr_cache:
+    name: campusgate_easyocr_cache
 
 networks:
   campusgate-net:

@@ -18,7 +18,7 @@ import {
   Layers,
   Sparkles
 } from 'lucide-react';
-import { API_BASE, getCameraDetections } from '../services/api';
+import { API_BASE, getCameraDetections, getHandoffs, scanFrame } from '../services/api';
 
 export default function LiveMonitoringView({
   cameras = [],
@@ -35,8 +35,10 @@ export default function LiveMonitoringView({
     if (!cameras || cameras.length === 0) return;
     let active = true;
     const poll = async () => {
+      if (document.hidden) return;
+      const activeCams = cameras.filter((c) => c.is_active !== false);
       const results = await Promise.all(
-        cameras.map(async (c) => {
+        activeCams.map(async (c) => {
           try {
             const d = await getCameraDetections(c.id);
             return [c.id, d];
@@ -111,30 +113,83 @@ export default function LiveMonitoringView({
     };
   }, []);
 
+  const [webcamPlates, setWebcamPlates] = useState([]);
+  const [webcamScanStatus, setWebcamScanStatus] = useState('idle');
+
+  // Periodically send laptop webcam snapshots to backend ANPR engine
+  useEffect(() => {
+    if (!isWebcamActive) {
+      setWebcamPlates([]);
+      setWebcamScanStatus('idle');
+      return;
+    }
+    let active = true;
+    let busy = false;
+    const canvas = document.createElement('canvas');
+
+    const scanCurrentFrame = () => {
+      if (!active || busy || document.hidden) return;
+      const video = videoRef.current;
+      if (!video || video.readyState < 2 || !video.videoWidth) return;
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      busy = true;
+      setWebcamScanStatus('scanning');
+      canvas.toBlob(async (blob) => {
+        try {
+          if (blob && active) {
+            const res = await scanFrame(blob);
+            if (active && Array.isArray(res?.detected_plates)) {
+              setWebcamPlates(res.detected_plates);
+              setWebcamScanStatus('ok');
+            }
+          }
+        } catch {
+          if (active) setWebcamScanStatus('error');
+        } finally {
+          busy = false;
+        }
+      }, 'image/jpeg', 0.8);
+    };
+
+    const timer = setInterval(scanCurrentFrame, 1500);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [isWebcamActive]);
+
   const hasCameras = (cameras && cameras.length > 0) || isWebcamActive;
 
-  const [simulatedHandoff, setSimulatedHandoff] = useState([
-    {
-      id: 'ho-881',
-      sourceCam: 'Gate 1 - Main Entry',
-      destCam: 'Campus Road',
-      plate: 'MP07AB1234',
-      status: 'RECONCILED',
-      timeDelta: '42s (Plausible)',
-      confidence: 0.96,
-      reason: 'Plate matched & travel time within 30-90s window'
-    },
-    {
-      id: 'ho-882',
-      sourceCam: 'Gate 2 - Side Entry',
-      destCam: 'Parking Area',
-      plate: 'MP07GH3456',
-      status: 'PENDING_MATCH',
-      timeDelta: '28s',
-      confidence: 0.68,
-      reason: 'Plate partially obscured at Gate 2; waiting for Parking Cam 1'
-    }
-  ]);
+  const [simulatedHandoff, setSimulatedHandoff] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    const loadHandoffs = async () => {
+      const rows = await getHandoffs(20);
+      if (!active || !Array.isArray(rows)) return;
+      setSimulatedHandoff(
+        rows.map((h) => ({
+          id: h.id,
+          sourceCam: h.source_camera_id,
+          destCam: h.matched_camera_id || h.candidate_camera_ids || 'Pending',
+          plate: h.entry_event_id ? h.entry_event_id.slice(0, 8).toUpperCase() : 'UNRESOLVED',
+          status: h.status === 'MATCHED' ? 'RECONCILED' : h.status,
+          timeDelta: h.window_end && h.window_start ? `${Math.round((new Date(h.window_end) - new Date(h.window_start)) / 1000)}s window` : '--',
+          confidence: h.status === 'MATCHED' ? 0.95 : 0.0,
+          reason: h.resolution_reason || 'Awaiting downstream camera observation'
+        }))
+      );
+    };
+    loadHandoffs();
+    const timer = setInterval(loadHandoffs, 10000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, []);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '22px' }}>
@@ -521,6 +576,37 @@ export default function LiveMonitoringView({
                       <span style={{ width: '5px', height: '5px', borderRadius: '50%', backgroundColor: '#fff' }} />
                       LIVE WEBCAM
                     </div>
+
+                    {/* Live Backend ANPR Badges for Laptop Webcam */}
+                    {webcamPlates.length > 0 && (
+                      <div style={{
+                        position: 'absolute',
+                        top: '10px',
+                        left: '10px',
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        gap: '4px',
+                        zIndex: 4,
+                        maxWidth: '72%'
+                      }}>
+                        {webcamPlates.slice(0, 3).map((p, idx) => (
+                          <span
+                            key={idx}
+                            style={{
+                              backgroundColor: p.is_valid ? 'rgba(16, 185, 129, 0.92)' : 'rgba(245, 158, 11, 0.92)',
+                              color: '#000',
+                              fontSize: '10px',
+                              fontWeight: 800,
+                              fontFamily: 'var(--font-mono)',
+                              padding: '2px 6px',
+                              borderRadius: '4px'
+                            }}
+                          >
+                            {p.plate} • {Math.round((p.conf || 0) * 100)}%
+                          </span>
+                        ))}
+                      </div>
+                    )}
 
                     {/* ANPR Scan Target Box */}
                     <div style={{

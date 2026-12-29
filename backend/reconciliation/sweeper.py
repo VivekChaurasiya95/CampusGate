@@ -27,7 +27,7 @@ class HandoffSweeper:
         while self._is_running:
             try:
                 await asyncio.sleep(self.interval_seconds)
-                self.sweep_once()
+                await asyncio.to_thread(self.sweep_once)
             except asyncio.CancelledError:
                 logger.info("Handoff Sweeper loop received cancellation request.")
                 break

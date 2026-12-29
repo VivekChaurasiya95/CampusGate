@@ -120,7 +120,10 @@ class StreamIngestionWorker:
                 frame_idx += 1
 
                 # Motion pre-filter check: skip heavy YOLO on empty roads (P-03)
-                has_active_tracks = bool(self.tracker.tracks) if hasattr(self.tracker, "tracks") else False
+                has_active_tracks = bool(
+                    getattr(self.tracker, "tracks", None)
+                    or getattr(self.tracker, "plate_tracks", None)
+                )
                 if not self.motion_filter.evaluate_motion(live_frame, has_active_tracks=has_active_tracks):
                     time.sleep(0.005)
                     continue

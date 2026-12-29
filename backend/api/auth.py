@@ -6,7 +6,7 @@ Campus Gate - Authentication & Official Google OAuth Endpoints
 import os
 import urllib.parse
 import calendar
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Dict, Any, Optional, List
 from fastapi import APIRouter, HTTPException, Depends, Request, Response, Query, status
 from fastapi.responses import RedirectResponse
@@ -252,41 +252,44 @@ async def oauth_google_login(request: Request):
     - Automatically checks email against project contributors; if matched, grants Superadmin.
     - Automatically registers new users into database.
     """
-    credential = None
-    email = None
-    name = None
-    avatar = None
-    role = None
+    credential: Optional[str] = None
+    email: Optional[str] = None
+    name: Optional[str] = None
+    avatar: Optional[str] = None
+    role: Optional[str] = None
+
+    def _as_str(val: Any) -> Optional[str]:
+        return val if isinstance(val, str) else None
 
     content_type = request.headers.get("content-type", "")
     if "application/json" in content_type:
         try:
             body = await request.json()
-            credential = body.get("credential")
-            email = body.get("email")
-            name = body.get("name")
-            avatar = body.get("avatar")
-            role = body.get("role")
+            credential = _as_str(body.get("credential"))
+            email = _as_str(body.get("email"))
+            name = _as_str(body.get("name"))
+            avatar = _as_str(body.get("avatar"))
+            role = _as_str(body.get("role"))
         except Exception:
             pass
     elif "application/x-www-form-urlencoded" in content_type or "multipart/form-data" in content_type:
         try:
             form = await request.form()
-            credential = form.get("credential")
-            email = form.get("email")
-            name = form.get("name")
-            avatar = form.get("avatar")
-            role = form.get("role")
+            credential = _as_str(form.get("credential"))
+            email = _as_str(form.get("email"))
+            name = _as_str(form.get("name"))
+            avatar = _as_str(form.get("avatar"))
+            role = _as_str(form.get("role"))
         except Exception:
             pass
     else:
         # Fallback to query params
         params = request.query_params
-        credential = params.get("credential")
-        email = params.get("email")
-        name = params.get("name")
-        avatar = params.get("avatar")
-        role = params.get("role")
+        credential = _as_str(params.get("credential"))
+        email = _as_str(params.get("email"))
+        name = _as_str(params.get("name"))
+        avatar = _as_str(params.get("avatar"))
+        role = _as_str(params.get("role"))
 
     verified_email = None
     verified_name = None
@@ -304,6 +307,11 @@ async def oauth_google_login(request: Request):
         except Exception as e:
             raise HTTPException(status_code=401, detail=f"Google token verification failed: {e}")
     else:
+        if settings.ENVIRONMENT.lower() == "production":
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Verified Google OAuth credential is required in production."
+            )
         # Dev / Testing fallback
         verified_email = (email or "24cd10ar15@mitsgwl.ac.in").strip().lower()
         verified_name = name or ("Arin Gupta" if "24cd10ar15" in verified_email else verified_email.split("@")[0].title())
@@ -344,7 +352,12 @@ async def oauth_google_login(request: Request):
 
 @router.post("/login", summary="Direct Login & Contributor Persona Elevation")
 def login(req: LoginRequest):
-    """Direct login; contributors are automatically elevated to Superadmin."""
+    """Direct passwordless login — restricted to development environments only."""
+    if settings.ENVIRONMENT.lower() == "production":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Direct passwordless login is disabled in production. Use Google OAuth."
+        )
     user = get_or_create_user(
         email=req.email,
         requested_role=req.role
@@ -476,7 +489,7 @@ def get_user_monthly_stats(
     user_plates = [v["registration_number"] for v in registered_vehicles]
 
     # 2. Time parameters for current month
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc)
     month_name = now.strftime("%b")
     current_day = now.day
     _, num_days_in_month = calendar.monthrange(now.year, now.month)
@@ -546,7 +559,7 @@ def get_user_monthly_stats(
             "plate": e.registration_number or "UNKNOWN",
             "vehicle_type": "Vehicle",
             "barrier_status": "LIFTED_AUTOMATIC" if e.authorization_state == "AUTHORIZED" else "REVIEW",
-            "clearance_ms": 180,
+            "clearance_ms": None,
             "verification_method": e.resolution_method or "YOLOv11 ANPR",
             "status": e.authorization_state or "AUTHORIZED"
         }
@@ -555,7 +568,9 @@ def get_user_monthly_stats(
 
     weeks_elapsed = max(0.5, current_day / 7.0)
     weekly_frequency_val = round(active_days_count / weeks_elapsed, 1) if active_days_count > 0 else 0.0
-    most_frequent_gate = max(gate_counts, key=gate_counts.get) if gate_counts else "No entries yet"
+    most_frequent_gate = max(gate_counts, key=lambda g: gate_counts[g]) if gate_counts else "No entries yet"
+    peak_slot: Optional[Dict[str, Any]] = max(hourly_distribution, key=lambda s: s["trips"]) if total_trips > 0 else None
+    peak_window_label = str(peak_slot["slot"]) if (peak_slot is not None and int(peak_slot["trips"]) > 0) else "No trips yet"
 
     return {
         "summary": {
@@ -563,10 +578,10 @@ def get_user_monthly_stats(
             "registered_vehicles_count": len(registered_vehicles),
             "days_active_this_month": active_days_count,
             "weekly_travel_frequency": f"{weekly_frequency_val} days / week",
-            "peak_travel_window": "08:30 AM - 09:15 AM" if total_trips > 0 else "No trips yet",
+            "peak_travel_window": peak_window_label,
             "avg_daily_trips": round(total_trips / max(1, active_days_count), 1) if active_days_count > 0 else 0.0,
-            "on_time_ingress_rate": "100%" if total_trips > 0 else "--",
-            "avg_barrier_lift_ms": "180 ms" if total_trips > 0 else "--",
+            "on_time_ingress_rate": "N/A",
+            "avg_barrier_lift_ms": "N/A",
             "most_frequent_gate": most_frequent_gate
         },
         "registered_vehicles": registered_vehicles,

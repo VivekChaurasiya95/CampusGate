@@ -1,8 +1,12 @@
 import uuid
 import random
+import tempfile
+import threading
+import asyncio
+from pathlib import Path
 from datetime import datetime
 from typing import Optional, Dict, Any
-from fastapi import APIRouter, Depends, HTTPException, Response, Header, status
+from fastapi import APIRouter, Depends, HTTPException, Response, Header, UploadFile, File, status
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 
@@ -31,7 +35,10 @@ def _verify_vision_ingestion_auth(
         return
 
     # Check shared edge secret or valid operator Bearer token
-    if x_vision_secret and x_vision_secret == settings.JWT_SECRET_KEY:
+    if x_vision_secret and (
+        (settings.VISION_INGEST_SECRET and x_vision_secret == settings.VISION_INGEST_SECRET)
+        or (not settings.VISION_INGEST_SECRET and x_vision_secret == settings.JWT_SECRET_KEY)
+    ):
         return
 
     if authorization and authorization.startswith("Bearer "):
@@ -239,7 +246,7 @@ async def simulate_ingress(
         AuthorizedVehicle.is_active == True
     ).first()
 
-    auth_state = "AUTHORIZED" if auth else ("NOT_MATCHED" if clean_plate.endswith("9999") else "AUTHORIZED")
+    auth_state = "AUTHORIZED" if auth else "NOT_MATCHED"
     if payload and payload.status:
         auth_state = payload.status
 
@@ -312,3 +319,203 @@ def get_plate_crop(crop_ref: str):
                 return Response(content=f.read(), media_type="image/jpeg")
 
     raise HTTPException(status_code=404, detail="Crop image expired or not found")
+
+
+# --- Ad-hoc Image Frame & Recorded Video Scanning Endpoints ---
+
+_adhoc_tracker = None
+_adhoc_tracker_lock = threading.Lock()
+
+
+def _get_adhoc_tracker():
+    """Returns a lazy singleton tracker for laptop webcam / uploaded video scans."""
+    global _adhoc_tracker
+    with _adhoc_tracker_lock:
+        if _adhoc_tracker is None:
+            from backend.vision.tracker import CameraVisionTracker
+            from backend.ingestion.stream_worker import _resolve_device
+            if not settings.WEIGHTS_PATH.exists():
+                raise HTTPException(
+                    status_code=503,
+                    detail=f"YOLO weights file not found: {settings.WEIGHTS_PATH}",
+                )
+            device = settings.VISION_DEVICE if settings.VISION_DEVICE != "auto" else _resolve_device()
+            _adhoc_tracker = CameraVisionTracker(
+                camera_id="ADHOC-SCAN",
+                weights_path=settings.WEIGHTS_PATH,
+                conf_threshold=min(settings.DETECTION_CONF_THRESHOLD, 0.22),
+                device=device,
+                enable_ocr=True,
+                imgsz=settings.DETECTION_IMGSZ,
+                ocr_min_interval=0.0,
+                enable_central_zoom=True,
+            )
+        return _adhoc_tracker
+
+
+def _decode_image_bytes(image_bytes: bytes):
+    import cv2
+    import numpy as np
+    arr = np.frombuffer(image_bytes, dtype=np.uint8)
+    frame = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+    if frame is None or frame.size == 0:
+        raise HTTPException(status_code=400, detail="Invalid image file or unable to decode frame.")
+    return frame
+
+
+@router.post("/scan-frame")
+async def scan_single_frame(
+    file: UploadFile = File(...),
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """
+    Scans a single uploaded JPEG/PNG frame (e.g. from the browser laptop webcam)
+    through the full YOLO + dual-tier OCR pipeline and returns detected plates.
+    """
+    image_bytes = await file.read()
+    if not image_bytes:
+        raise HTTPException(status_code=400, detail="Empty image upload.")
+    if len(image_bytes) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Image too large (max 10 MB).")
+
+    def _run_scan():
+        from backend.vision.frame_snapshot import capture_frame_snapshot
+        frame = _decode_image_bytes(image_bytes)
+        tracker = _get_adhoc_tracker()
+        with _adhoc_tracker_lock:
+            snap = capture_frame_snapshot(frame, "LAPTOP-WEBCAM", int(datetime.utcnow().timestamp() * 1000) % 1000000, source="webcam")
+            return tracker.process_snapshot(snap)
+
+    results = await asyncio.to_thread(_run_scan)
+    return {
+        "status": "ok",
+        "vehicles": results.get("vehicles", []),
+        "plates": results.get("plates", []),
+        "detected_plates": [
+            {
+                "plate": p["resolved"],
+                "conf": round(float(p.get("conf") or 0.0), 3),
+                "is_valid": bool(p.get("is_valid")),
+                "is_latched": bool(p.get("is_latched")),
+                "box": p.get("box"),
+            }
+            for p in results.get("plates", [])
+            if p.get("resolved")
+        ],
+    }
+
+
+ALLOWED_VIDEO_EXTENSIONS = {".mp4", ".avi", ".mkv", ".mov", ".m4v", ".webm"}
+
+
+@router.post("/scan-video")
+async def scan_uploaded_video(
+    file: UploadFile = File(...),
+    max_samples: int = 20,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """
+    Accepts an uploaded recorded video file (.mp4/.avi/.mkv/.mov/.m4v/.webm),
+    samples up to `max_samples` evenly spaced frames, runs the full ANPR pipeline,
+    returns detected vehicles/plates, and deletes the temporary file immediately.
+    """
+    _require_simulation_operator(current_user)
+    filename = file.filename or "upload.mp4"
+    ext = Path(filename).suffix.lower()
+    if ext not in ALLOWED_VIDEO_EXTENSIONS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported video format '{ext}'. Allowed: {sorted(ALLOWED_VIDEO_EXTENSIONS)}",
+        )
+
+    max_samples = max(1, min(int(max_samples), 60))
+    video_bytes = await file.read()
+    if not video_bytes:
+        raise HTTPException(status_code=400, detail="Empty video upload.")
+    if len(video_bytes) > 100 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Video too large (max 100 MB).")
+
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=ext, delete=False) as tmp:
+            tmp.write(video_bytes)
+            tmp_path = Path(tmp.name)
+
+        def _process_video():
+            import cv2
+            from backend.vision.frame_snapshot import capture_frame_snapshot
+
+            cap = cv2.VideoCapture(str(tmp_path))
+            if not cap.isOpened():
+                raise HTTPException(status_code=400, detail="Unable to open uploaded video stream.")
+
+            try:
+                total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+                fps = float(cap.get(cv2.CAP_PROP_FPS) or 25.0)
+                w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 0)
+                h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 0)
+                step = max(1, total // max_samples) if total > 0 else 1
+
+                tracker = _get_adhoc_tracker()
+                unique_plates: Dict[str, Dict[str, Any]] = {}
+                frame_summaries = []
+                sampled = 0
+
+                with _adhoc_tracker_lock:
+                    for idx in range(0, max(total, 1), step):
+                        if sampled >= max_samples:
+                            break
+                        cap.set(cv2.CAP_PROP_POS_FRAMES, idx)
+                        ret, frame = cap.read()
+                        if not ret or frame is None:
+                            continue
+                        sampled += 1
+                        snap = capture_frame_snapshot(frame, "UPLOAD-VIDEO", idx, source="file")
+                        res = tracker.process_snapshot(snap)
+                        plates = res.get("plates", [])
+                        frame_plates = []
+                        for p in plates:
+                            txt = p.get("resolved")
+                            if txt:
+                                entry = {
+                                    "plate": txt,
+                                    "conf": round(float(p.get("conf") or 0.0), 3),
+                                    "is_valid": bool(p.get("is_valid")),
+                                    "is_latched": bool(p.get("is_latched")),
+                                    "frame_idx": idx,
+                                    "time_sec": round(idx / max(fps, 1.0), 2),
+                                }
+                                frame_plates.append(entry)
+                                existing = unique_plates.get(txt)
+                                if existing is None or entry["conf"] > existing["conf"]:
+                                    unique_plates[txt] = entry
+                        frame_summaries.append({
+                            "frame_idx": idx,
+                            "time_sec": round(idx / max(fps, 1.0), 2),
+                            "vehicles_count": len(res.get("vehicles", [])),
+                            "plates_count": len(plates),
+                            "resolved": frame_plates,
+                        })
+
+                return {
+                    "status": "completed",
+                    "video": {
+                        "filename": filename,
+                        "resolution": f"{w}x{h}",
+                        "fps": round(fps, 2),
+                        "total_frames": total,
+                        "sampled_frames": sampled,
+                    },
+                    "detected_plates": sorted(unique_plates.values(), key=lambda x: x["conf"], reverse=True),
+                    "frames": frame_summaries,
+                }
+            finally:
+                cap.release()
+
+        return await asyncio.to_thread(_process_video)
+    finally:
+        if tmp_path is not None and tmp_path.exists():
+            try:
+                tmp_path.unlink()
+            except Exception:
+                pass

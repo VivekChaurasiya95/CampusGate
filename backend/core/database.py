@@ -59,6 +59,17 @@ def get_db():
         db.close()
 
 def init_db():
+    from sqlalchemy import inspect, text
     from backend.models import camera, observation, entry, authorized, user
     Base.metadata.create_all(bind=engine)
+    # Lightweight additive migration for existing databases missing owner_email
+    try:
+        inspector = inspect(engine)
+        cols = {c["name"] for c in inspector.get_columns("authorized_vehicles")}
+        if "owner_email" not in cols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE authorized_vehicles ADD COLUMN owner_email VARCHAR(255)"))
+            logger.info("Added owner_email column to authorized_vehicles.")
+    except Exception as exc:
+        logger.warning(f"owner_email migration check skipped: {exc}")
     logger.info("Database schemas verified / initialized.")

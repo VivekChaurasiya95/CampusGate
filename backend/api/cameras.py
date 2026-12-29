@@ -1,6 +1,6 @@
 import time
 from typing import List, Optional, Dict, Any
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Header, Query, Request, Response, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy import func
@@ -8,7 +8,12 @@ from sqlalchemy.orm import Session
 
 from backend.core.config import settings
 from backend.core.database import get_db, engine
-from backend.core.auth import get_current_user, get_optional_current_user
+from backend.core.auth import (
+    get_current_user,
+    get_optional_current_user,
+    create_access_token,
+    decode_access_token,
+)
 from backend.models.camera import Camera, CameraTopology
 from backend.models.observation import VehicleObservation
 from backend.models.entry import VehicleEntryEvent, HandoffEvent
@@ -217,8 +222,45 @@ def ping_camera_node(
     return result
 
 
+def _verify_stream_access(
+    token: Optional[str] = Query(None),
+    authorization: Optional[str] = Header(None),
+) -> None:
+    """
+    Allows camera frame/stream/detections access via either Bearer header
+    or short-lived signed `?token=` query parameter (for browser <img> tags).
+    In development mode, unauthenticated local testing remains allowed.
+    """
+    if authorization and authorization.startswith("Bearer "):
+        decode_access_token(authorization.split(" ", 1)[1])
+        return
+    if token:
+        decode_access_token(token)
+        return
+    if settings.ENVIRONMENT.lower() != "production":
+        return
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Authentication token required to access camera streams.",
+    )
+
+
+@router.get("/stream-token")
+def issue_stream_token(current_user: Dict[str, Any] = Depends(get_current_user)):
+    """Issues a short-lived (1 hour) JWT token for embedding MJPEG <img> streams."""
+    token = create_access_token(
+        {"sub": current_user.get("email", "stream-viewer"), "scope": "stream"},
+        expires_delta=3600,
+    )
+    return {"token": token, "expires_in": 3600}
+
+
 @router.get("/{camera_id}/detections")
-def get_camera_detections(camera_id: str, db: Session = Depends(get_db)):
+def get_camera_detections(
+    camera_id: str,
+    db: Session = Depends(get_db),
+    _auth: None = Depends(_verify_stream_access),
+):
     """Returns latest live ANPR vehicle/plate detections and recent scanned plates for a camera."""
     cam = db.query(Camera).filter(Camera.id == camera_id).first()
     if not cam:
@@ -227,7 +269,11 @@ def get_camera_detections(camera_id: str, db: Session = Depends(get_db)):
 
 
 @router.get("/{camera_id}/frame")
-def get_camera_live_frame(camera_id: str, db: Session = Depends(get_db)):
+def get_camera_live_frame(
+    camera_id: str,
+    db: Session = Depends(get_db),
+    _auth: None = Depends(_verify_stream_access),
+):
     """
     Returns the latest single live JPEG frame snapshot for a registered camera.
     Falls back gracefully to a surveillance HUD test frame if camera is offline.
@@ -248,11 +294,17 @@ def get_camera_live_frame(camera_id: str, db: Session = Depends(get_db)):
 
 
 @router.get("/{camera_id}/stream")
-def stream_camera_mjpeg(camera_id: str, db: Session = Depends(get_db)):
+async def stream_camera_mjpeg(
+    camera_id: str,
+    request: Request,
+    db: Session = Depends(get_db),
+    _auth: None = Depends(_verify_stream_access),
+):
     """
     Streams live low-latency MJPEG video for any registered camera.
     Embeddable in any web browser via standard <img> tag.
     """
+    import asyncio
     cam = db.query(Camera).filter(Camera.id == camera_id).first()
     if not cam:
         raise HTTPException(status_code=404, detail=f"Camera with ID '{camera_id}' not found")
@@ -260,16 +312,16 @@ def stream_camera_mjpeg(camera_id: str, db: Session = Depends(get_db)):
     if cam.stream_url:
         camera_stream_pool.register_camera(cam.id, cam.stream_url, cam.name)
 
-    def frame_generator():
+    async def frame_generator():
         target_delay = 1.0 / 20.0  # ~20 FPS stream
-        while True:
-            jpeg_bytes = camera_stream_pool.get_frame_jpeg_bytes(camera_id, quality=70)
+        while not await request.is_disconnected():
+            jpeg_bytes = await asyncio.to_thread(camera_stream_pool.get_frame_jpeg_bytes, camera_id, 70)
             if jpeg_bytes:
                 yield (
                     b"--frame\r\n"
                     b"Content-Type: image/jpeg\r\n\r\n" + jpeg_bytes + b"\r\n"
                 )
-            time.sleep(target_delay)
+            await asyncio.sleep(target_delay)
 
     return StreamingResponse(
         frame_generator(),
@@ -418,7 +470,7 @@ def create_camera(
 
     if camera.stream_url:
         camera_stream_pool.register_camera(camera.id, camera.stream_url, camera.name)
-        if camera.is_active:
+        if camera.is_active and settings.ENABLE_IN_PROCESS_ANPR:
             camera_stream_pool.start_camera_worker(camera.id)
 
     return camera
@@ -449,9 +501,9 @@ def update_camera(
 
     if camera.stream_url:
         camera_stream_pool.register_camera(camera.id, camera.stream_url, camera.name)
-        if camera.is_active:
+        if camera.is_active and settings.ENABLE_IN_PROCESS_ANPR:
             camera_stream_pool.start_camera_worker(camera.id)
-        else:
+        elif not camera.is_active:
             camera_stream_pool.unregister_camera(camera.id)
 
     return camera

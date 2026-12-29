@@ -8,6 +8,7 @@ and explicit Superadmin promotion for project contributors.
 import os
 import time
 import json
+import hashlib
 import urllib.request
 import urllib.error
 import urllib.parse
@@ -61,12 +62,27 @@ def verify_google_id_token(id_token: str) -> Dict[str, Any]:
             # Basic claim validation
             if "email" not in payload:
                 raise HTTPException(status_code=400, detail="Google token does not contain email.")
+            if (
+                settings.GOOGLE_CLIENT_ID
+                and not settings.GOOGLE_CLIENT_ID.startswith("YOUR_GOOGLE")
+                and payload.get("aud") != settings.GOOGLE_CLIENT_ID
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Google token audience does not match this application."
+                )
+            email_verified = payload.get("email_verified") == "true" or payload.get("email_verified") is True
+            if not email_verified:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Google account email is not verified."
+                )
             return {
                 "google_id": payload.get("sub"),
                 "email": payload["email"].lower(),
                 "name": payload.get("name") or payload["email"].split("@")[0].title(),
                 "avatar": payload.get("picture", ""),
-                "email_verified": payload.get("email_verified") == "true" or payload.get("email_verified") is True
+                "email_verified": email_verified
             }
     except urllib.error.HTTPError as e:
         error_body = e.read().decode("utf-8")
@@ -153,7 +169,7 @@ def get_or_create_user(email: str, name: Optional[str] = None, avatar: Optional[
         user_record = db.query(User).filter(User.email == clean_email).first()
         if not user_record:
             user_record = User(
-                id=f"usr-{abs(hash(clean_email)) % 1000000:06d}",
+                id=f"usr-{hashlib.sha256(clean_email.encode('utf-8')).hexdigest()[:12]}",
                 email=clean_email,
                 name=name or clean_email.split("@")[0].title(),
                 role=assigned_role,
@@ -189,7 +205,7 @@ def get_or_create_user(email: str, name: Optional[str] = None, avatar: Optional[
         db.rollback()
         # In-memory fallback if database locked
         return {
-            "id": f"usr-{abs(hash(clean_email)) % 1000000:06d}",
+            "id": f"usr-{hashlib.sha256(clean_email.encode('utf-8')).hexdigest()[:12]}",
             "email": clean_email,
             "name": name or clean_email.split("@")[0].title(),
             "role": assigned_role,

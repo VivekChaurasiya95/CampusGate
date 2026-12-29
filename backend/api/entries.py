@@ -43,12 +43,18 @@ def list_entries(
     is_operator = role in ["admin", "guard"] or current_user.get("is_superadmin")
 
     if not is_operator:
-        # Non-operator users only see audit trails of vehicles registered to their own identity
+        # Non-operator users only see audit trails of vehicles registered to their own email
+        user_email = (current_user.get("email") or "").strip().lower()
         user_name = current_user.get("name") or ""
+        if user_email:
+            owner_filter = (
+                (AuthorizedVehicle.owner_email == user_email)
+                | ((AuthorizedVehicle.owner_email == None) & (AuthorizedVehicle.owner_name == user_name))
+            )
+        else:
+            owner_filter = (AuthorizedVehicle.owner_name == user_name)
         user_plates = [
-            v.registration_number for v in db.query(AuthorizedVehicle).filter(
-                AuthorizedVehicle.owner_name == user_name
-            ).all()
+            v.registration_number for v in db.query(AuthorizedVehicle).filter(owner_filter).all()
         ]
         if not user_plates:
             return []
@@ -203,8 +209,6 @@ def get_flow_analytics(
             key = e.first_observed_at.strftime("%a %d")
             if key in buckets:
                 buckets[key]["ingress"] += 1
-                if e.entry_confirmed_at:
-                    buckets[key]["egress"] += 1
     else:
         for wk in range(1, 5):
             buckets[f"Week {wk}"] = {"ingress": 0, "egress": 0}
@@ -213,8 +217,6 @@ def get_flow_analytics(
             wk_idx = min(4, max(1, 4 - (days_ago // 8)))
             key = f"Week {wk_idx}"
             buckets[key]["ingress"] += 1
-            if e.entry_confirmed_at:
-                buckets[key]["egress"] += 1
 
     flow_series = [
         {
@@ -251,7 +253,8 @@ def get_flow_analytics(
         for i, (vtype, cnt) in enumerate(cat_rows)
     ]
 
-    # Corridors from CameraTopology + matched HandoffEvents
+    # Corridors from CameraTopology + matched HandoffEvents (real observed transit delta)
+    from backend.models.observation import VehicleObservation
     topologies = db.query(CameraTopology).all()
     matched_handoffs = db.query(HandoffEvent).filter(HandoffEvent.status == "MATCHED").all()
     corridors = []
@@ -261,13 +264,16 @@ def get_flow_analytics(
             h for h in matched_handoffs
             if h.source_camera_id == t.source_camera_id and h.matched_camera_id == t.destination_camera_id
         ]
-        if matching_h:
-            actual = round(
-                sum((h.window_end - h.window_start).total_seconds() * 0.5 for h in matching_h) / len(matching_h),
-                1,
-            )
-        else:
-            actual = expected
+        deltas = []
+        for h in matching_h:
+            if h.source_observation_id and h.matched_observation_id:
+                src_obs = db.query(VehicleObservation).filter(VehicleObservation.id == h.source_observation_id).first()
+                dst_obs = db.query(VehicleObservation).filter(VehicleObservation.id == h.matched_observation_id).first()
+                if src_obs and dst_obs and src_obs.captured_at and dst_obs.captured_at:
+                    delta = (dst_obs.captured_at - src_obs.captured_at).total_seconds()
+                    if delta >= 0:
+                        deltas.append(delta)
+        actual = round(sum(deltas) / len(deltas), 1) if deltas else expected
         corridors.append({
             "corridor": f"{t.source_camera_id} -> {t.destination_camera_id}",
             "expectedSec": expected,
@@ -320,6 +326,32 @@ def get_flow_analytics(
         "corridors": corridors,
         "gates": gates,
     }
+
+
+@router.get("/handoffs")
+def list_handoff_events(
+    limit: int = 20,
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(get_current_user)
+):
+    """Returns recent cross-camera handoff events from the database."""
+    _require_operator_role(current_user)
+    rows = db.query(HandoffEvent).order_by(HandoffEvent.created_at.desc()).limit(limit).all()
+    return [
+        {
+            "id": h.id,
+            "entry_event_id": h.entry_event_id,
+            "source_camera_id": h.source_camera_id,
+            "matched_camera_id": h.matched_camera_id,
+            "candidate_camera_ids": h.candidate_camera_ids,
+            "status": h.status,
+            "resolution_reason": h.resolution_reason,
+            "window_start": h.window_start.isoformat() if h.window_start else None,
+            "window_end": h.window_end.isoformat() if h.window_end else None,
+            "created_at": h.created_at.isoformat() if h.created_at else None,
+        }
+        for h in rows
+    ]
 
 
 @router.post("/handoffs/expire")

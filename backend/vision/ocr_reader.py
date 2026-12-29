@@ -113,6 +113,7 @@ class PlateReadingAggregator:
         self.is_latched = False
         self.latched_plate: Optional[str] = None
         self.latched_conf: float = 0.0
+        self.latched_is_valid: bool = False
 
     def add_reading(self, raw_text: str, confidence: float, quality_score: float, engine_source: str = "YOLO"):
         # If already latched with high confidence and valid syntax, reject minor noisy fluctuations
@@ -120,9 +121,9 @@ class PlateReadingAggregator:
             return
 
         normalized, is_valid, pattern_type = IndianPlateNormalizer.validate_and_normalize(raw_text)
-        # Priority weighting: prioritize YOLO Character Engine (1.5x) over EasyOCR fallback (0.75x)
-        engine_bonus = 1.5 if engine_source == "YOLO" else 0.75
-        weight = confidence * quality_score * (1.8 if is_valid else 0.4) * engine_bonus
+        # Mild tie-breaker only: let validity, confidence, and crop quality drive consensus
+        engine_bonus = 1.05 if engine_source == "YOLO" else 1.0
+        weight = confidence * quality_score * (2.0 if is_valid else 0.5) * engine_bonus
 
         self.readings.append({
             "raw_text": raw_text,
@@ -149,7 +150,18 @@ class PlateReadingAggregator:
             return
 
         top_plate, avg_conf, is_valid = self._compute_consensus()
-        if not top_plate or not is_valid:
+        if not top_plate:
+            return
+
+        # Secondary high-confidence quorum latch for non-Indian / unverified plates
+        # (prevents OCR from burning CPU forever while preserving is_valid=False)
+        if not is_valid:
+            matching_unverified = [r for r in self.readings if r.get("normalized") == top_plate]
+            if len(top_plate) >= 6 and len(matching_unverified) >= 3 and avg_conf >= 0.72:
+                self.is_latched = True
+                self.latched_plate = top_plate
+                self.latched_conf = avg_conf
+                self.latched_is_valid = False
             return
 
         # Check dominance ratio against 2nd candidate
@@ -175,6 +187,7 @@ class PlateReadingAggregator:
                 self.is_latched = True
                 self.latched_plate = top_plate
                 self.latched_conf = avg_conf
+                self.latched_is_valid = True
                 return
 
         # If top candidate dominates runner-up by dominance ratio and has >= quorum_threshold readings
@@ -182,6 +195,7 @@ class PlateReadingAggregator:
             self.is_latched = True
             self.latched_plate = top_plate
             self.latched_conf = avg_conf
+            self.latched_is_valid = True
 
     def _compute_consensus(self) -> Tuple[Optional[str], float, bool]:
         """
@@ -236,7 +250,7 @@ class PlateReadingAggregator:
         If track is latched, returns the locked-in stable identity.
         """
         if self.is_latched and self.latched_plate:
-            return self.latched_plate, self.latched_conf, True
+            return self.latched_plate, self.latched_conf, self.latched_is_valid
 
         return self._compute_consensus()
 
@@ -290,10 +304,6 @@ class EasyOCRPlateEngine:
         gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY) if len(crop.shape) == 3 else crop
         # Bilateral filter removes noise while keeping edges sharp
         filtered = cv2.bilateralFilter(gray, 9, 75, 75)
-        # Adaptive thresholding
-        thresh = cv2.adaptiveThreshold(
-            filtered, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY, 11, 2
-        )
         return filtered
 
     def read_plate(self, crop: np.ndarray) -> Tuple[Optional[str], Optional[str], float, bool]:

@@ -263,7 +263,7 @@ class CameraVisionTracker:
             try:
                 raw_ocr, norm_ocr, ocr_conf, is_valid, _ = self.yolo_engine.read_plate(read_crop)
                 if raw_ocr and len(raw_ocr) >= 4 and (
-                    (is_valid and ocr_conf >= 0.45) or (norm_ocr and len(norm_ocr) >= 6 and ocr_conf >= 0.55)
+                    (is_valid and ocr_conf >= 0.65) or ocr_conf >= 0.80
                 ):
                     yolo_succeeded = True
             except Exception:
@@ -316,7 +316,7 @@ class CameraVisionTracker:
         # OCR. Return the cached consensus cheaply instead of burning CPU/GPU
         # on every snapshot while the vehicle idles at the gate.
         if track_info.get("aggregator") is not None and track_info["aggregator"].is_latched:
-            latched_plate, latched_conf, _ = track_info["aggregator"].get_consensus()
+            latched_plate, latched_conf, latched_valid = track_info["aggregator"].get_consensus()
             track_info["last_known_plate"] = latched_plate
             track_info["is_latched"] = True
             return {
@@ -332,7 +332,7 @@ class CameraVisionTracker:
                 "raw_ocr": None,
                 "normalized_plate": latched_plate,
                 "ocr_conf": latched_conf,
-                "is_valid_format": True,
+                "is_valid_format": latched_valid,
                 "is_latched": True,
                 "readings_count": len(track_info["aggregator"].readings),
                 "match_type": match_type,

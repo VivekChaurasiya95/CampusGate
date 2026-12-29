@@ -71,3 +71,4 @@ yolo*.pt
 # Local caches
 .ultralytics/
 .easyocr/
+pyrefly.toml

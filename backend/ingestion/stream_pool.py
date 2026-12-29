@@ -83,6 +83,18 @@ def validate_stream_source_security(source: Union[str, int]) -> None:
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail="Access to cloud instance metadata service is prohibited."
                 )
+            # DNS resolution SSRF check (block domains resolving to link-local metadata IPs)
+            if host and host not in ("localhost", "127.0.0.1"):
+                try:
+                    for info in socket.getaddrinfo(host, None):
+                        resolved_ip = str(info[4][0])
+                        if resolved_ip in BLOCKED_SSRF_HOSTS or resolved_ip.startswith("169.254."):
+                            raise HTTPException(
+                                status_code=status.HTTP_400_BAD_REQUEST,
+                                detail="Stream host resolves to a prohibited cloud metadata address."
+                            )
+                except socket.gaierror:
+                    pass
         except Exception as e:
             if isinstance(e, HTTPException):
                 raise e
@@ -537,17 +549,19 @@ class CameraStreamPool:
 
         try:
             from backend.vision.tracker import CameraVisionTracker, VirtualEntryLine
+            from backend.ingestion.stream_worker import _resolve_device
+            device = settings.VISION_DEVICE if settings.VISION_DEVICE != "auto" else _resolve_device()
             tracker = CameraVisionTracker(
                 camera_id=camera_id,
                 weights_path=settings.WEIGHTS_PATH,
                 conf_threshold=min(settings.DETECTION_CONF_THRESHOLD, 0.22),
-                device="cpu",
+                device=device,
                 enable_ocr=True,
-                imgsz=640,
+                imgsz=settings.DETECTION_IMGSZ,
                 ocr_min_interval=0.15,
                 enable_central_zoom=True,
             )
-            logger.info(f"Live ANPR tracker initialized for camera [{camera_id}]")
+            logger.info(f"Live ANPR tracker initialized for camera [{camera_id}] on {device} (imgsz={settings.DETECTION_IMGSZ})")
         except Exception as e:
             logger.warning(f"Failed to initialize live ANPR tracker for {camera_id}: {e}", exc_info=True)
             with self._pool_lock:
@@ -606,7 +620,7 @@ class CameraStreamPool:
                 continue
 
             h, w = frame.shape[:2]
-            if tracker.entry_line is None or (tracker.entry_line.p2 == (640, 360) and w != 640):
+            if tracker.entry_line is None or (tuple(float(v) for v in tracker.entry_line.p2) == (640.0, 360.0) and w != 640):
                 line_y = int(h * 0.72)
                 tracker.entry_line = VirtualEntryLine((int(w * 0.08), line_y), (int(w * 0.92), line_y), "INBOUND")
 
@@ -648,11 +662,20 @@ class CameraStreamPool:
                             else:
                                 recent.insert(0, entry)
                             if len(plate_txt) >= 4:
+                                crop_img = None
+                                pbox = p.get("box")
+                                if pbox and len(pbox) == 4:
+                                    bx1, by1, bx2, by2 = [max(0, int(v)) for v in pbox]
+                                    if bx2 > bx1 and by2 > by1:
+                                        crop_img = frame[by1:min(h, by2), bx1:min(w, bx2)].copy()
                                 self._record_live_plate_detection(
                                     camera_id=camera_id,
                                     plate_txt=plate_txt,
                                     conf=float(p.get("conf") or 0.0),
                                     is_valid=bool(p.get("is_valid")),
+                                    track_id=int(p.get("vehicle_track_id") or p.get("plate_track_id") or 1),
+                                    quality_score=float(p.get("quality_score") or 0.0),
+                                    crop_img=crop_img,
                                 )
                     del recent[10:]
             except Exception as e:
@@ -678,6 +701,9 @@ class CameraStreamPool:
         conf: float,
         is_valid: bool,
         cooldown_seconds: float = 30.0,
+        track_id: int = 1,
+        quality_score: float = 0.0,
+        crop_img: Optional[np.ndarray] = None,
     ) -> None:
         """Persists a real camera-scanned plate to DB and broadcasts it via WebSocket."""
         now_t = time.time()
@@ -707,15 +733,32 @@ class CameraStreamPool:
                     return
 
                 now_dt = datetime.utcnow()
+                crop_path_str = None
+                if crop_img is not None and crop_img.size > 0:
+                    from backend.ingestion.crop_manager import crop_manager
+                    crop_ref = crop_manager.update_best_crop(
+                        camera_id=camera_id,
+                        track_id=track_id,
+                        plate_crop_info={
+                            "crop": crop_img,
+                            "ocr_conf": conf or 0.0,
+                            "quality_score": quality_score,
+                            "conf": conf or 0.0,
+                            "is_valid_format": is_valid,
+                        },
+                    )
+                    crop_path_str = crop_ref
+
                 obs = VehicleObservation(
                     camera_id=camera_id,
-                    track_session_id=f"live_{camera_id}_{int(now_t)}",
-                    local_track_id=1,
+                    track_session_id=f"live_{camera_id}_{track_id}_{int(now_t)}",
+                    local_track_id=track_id,
                     captured_at=now_dt,
+                    plate_crop_path=crop_path_str,
                     vehicle_conf=conf or 0.85,
                     plate_conf=conf or 0.85,
                     direction="INBOUND",
-                    crossing_status="CROSSED",
+                    crossing_status="DETECTED",
                 )
                 db.add(obs)
                 db.flush()
@@ -725,7 +768,7 @@ class CameraStreamPool:
                     raw_text=plate_txt,
                     normalized_text=plate_txt,
                     confidence=conf or 0.85,
-                    crop_quality_score=0.80,
+                    crop_quality_score=quality_score,
                     is_valid_format=is_valid,
                 )
                 db.add(reading)

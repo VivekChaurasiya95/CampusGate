@@ -21,12 +21,21 @@ class Settings:
         raw_db_url = raw_db_url.replace("postgresql://", "postgresql+psycopg2://", 1)
         
     DATABASE_URL: str = raw_db_url
-    FALLBACK_SQLITE_URL: str = os.getenv("FALLBACK_SQLITE_URL", "sqlite:///./campusgate.db")
-    
+    FALLBACK_SQLITE_URL: str = os.getenv(
+        "FALLBACK_SQLITE_URL",
+        f"sqlite:///{(_BASE_DIR / 'campusgate.db').as_posix()}",
+    )
+
     # Vision
     WEIGHTS_PATH: Path = BASE_DIR / os.getenv("VISION_WEIGHTS_PATH", "backend/vision/weights/best.pt")
     DETECTION_CONF_THRESHOLD: float = float(os.getenv("DETECTION_CONF_THRESHOLD", "0.35"))
+    DETECTION_IMGSZ: int = int(os.getenv("DETECTION_IMGSZ", "640"))
+    VISION_DEVICE: str = os.getenv("VISION_DEVICE", "auto")
     PLATE_QUALITY_MIN_SCORE: float = float(os.getenv("PLATE_QUALITY_MIN_SCORE", "0.40"))
+    ALLOW_UNVALIDATED_PLATES: bool = os.getenv("ALLOW_UNVALIDATED_PLATES", "true").lower() in ("1", "true", "yes")
+    ENABLE_IN_PROCESS_ANPR: bool = os.getenv("ENABLE_IN_PROCESS_ANPR", "true").lower() in ("1", "true", "yes")
+    CLEANUP_DEMO_CAMERAS: bool = os.getenv("CLEANUP_DEMO_CAMERAS", "false").lower() in ("1", "true", "yes")
+    VISION_INGEST_SECRET: str = os.getenv("VISION_INGEST_SECRET", "")
     
     # Redis & Crop Cache
     REDIS_URL: str = os.getenv("REDIS_URL", "redis://localhost:6379/0")
