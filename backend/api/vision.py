@@ -128,7 +128,7 @@ async def ingest_observation(
         }
 
     # 4. Handle Entry Camera Crossing
-    if camera.physical_role == "ENTRY" and payload.crossing_status == "CROSSED":
+    if str(camera.physical_role or "").upper() in ("ENTRY", "ENTRY_GATE") and payload.crossing_status == "CROSSED":
         clean_plate = plate_reading.normalized_text if (plate_reading and plate_reading.is_valid_format) else None
         
         identity_status = "IDENTIFIED" if clean_plate else "HANDOFF_PENDING"

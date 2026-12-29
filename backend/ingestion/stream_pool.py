@@ -621,8 +621,8 @@ class CameraStreamPool:
 
             h, w = frame.shape[:2]
             if tracker.entry_line is None or (tuple(float(v) for v in tracker.entry_line.p2) == (640.0, 360.0) and w != 640):
-                line_y = int(h * 0.72)
-                tracker.entry_line = VirtualEntryLine((int(w * 0.08), line_y), (int(w * 0.92), line_y), "INBOUND")
+                line_y = int(h * 0.50)
+                tracker.entry_line = VirtualEntryLine((int(w * 0.05), line_y), (int(w * 0.95), line_y), "INBOUND")
 
             frame_idx += 1
             try:

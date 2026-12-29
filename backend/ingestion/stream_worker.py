@@ -136,7 +136,7 @@ class StreamIngestionWorker:
                 # (default VirtualEntryLine((0, 360), (640, 360)) misses vehicles on 1080p/4K feeds)
                 if not self._has_custom_entry_line:
                     fh, fw = live_frame.shape[:2]
-                    target_y = int(fh * 0.72)
+                    target_y = int(fh * 0.50)
                     if not self._entry_line_calibrated or fw != self._calibrated_w or fh != self._calibrated_h:
                         self.tracker.entry_line = VirtualEntryLine(
                             (int(fw * 0.05), target_y),
@@ -263,7 +263,7 @@ class StreamIngestionWorker:
 
             # 2. Record Entry Crossing Events
             for event in results["events"]:
-                if event["event_type"] == "ENTRY_CROSSED" and camera.physical_role == "ENTRY":
+                if event["event_type"] == "ENTRY_CROSSED" and str(camera.physical_role or "").upper() in ("ENTRY", "ENTRY_GATE"):
                     plate = event.get("plate")
                     plate_conf = float(event.get("plate_conf") or 0.0)
                     is_valid = event.get("is_valid_format", False)
