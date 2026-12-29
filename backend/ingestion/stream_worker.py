@@ -6,7 +6,7 @@ import queue
 import threading
 from pathlib import Path
 from typing import Optional, Tuple, Callable
-from datetime import datetime
+from datetime import datetime, timezone
 
 from backend.core.config import settings
 from backend.core.database import SessionLocal
@@ -57,6 +57,10 @@ class StreamIngestionWorker:
         self.is_running = False
 
         # Virtual entry line
+        self._has_custom_entry_line = entry_line is not None
+        self._entry_line_calibrated = False
+        self._calibrated_w = 0
+        self._calibrated_h = 0
         vline = None
         if entry_line:
             vline = VirtualEntryLine(entry_line[0], entry_line[1], "INBOUND")
@@ -128,6 +132,21 @@ class StreamIngestionWorker:
                     time.sleep(0.005)
                     continue
 
+                # Auto-calibrate default virtual entry line to actual frame dimensions
+                # (default VirtualEntryLine((0, 360), (640, 360)) misses vehicles on 1080p/4K feeds)
+                if not self._has_custom_entry_line:
+                    fh, fw = live_frame.shape[:2]
+                    target_y = int(fh * 0.72)
+                    if not self._entry_line_calibrated or fw != self._calibrated_w or fh != self._calibrated_h:
+                        self.tracker.entry_line = VirtualEntryLine(
+                            (int(fw * 0.05), target_y),
+                            (int(fw * 0.95), target_y),
+                            "INBOUND",
+                        )
+                        self._entry_line_calibrated = True
+                        self._calibrated_w = fw
+                        self._calibrated_h = fh
+
                 # CORE RULE: freeze the live frame into an immutable snapshot,
                 # then post-process ONLY the snapshot copy.
                 try:
@@ -182,7 +201,7 @@ class StreamIngestionWorker:
             if not camera:
                 return
 
-            now = datetime.utcnow()
+            now = datetime.now(timezone.utc)
             obs_dict = {}
 
             # 1. Record observations & plate readings
@@ -266,7 +285,7 @@ class StreamIngestionWorker:
                         audit_filename = f"review_{self.camera_id}_{event['track_id']}_{uuid.uuid4().hex[:6]}.jpg"
                         disk_path = crop_manager.persist_to_disk_for_audit(obs.plate_crop_path, audit_filename)
                         if disk_path:
-                            obs.plate_crop_path = disk_path
+                            setattr(obs, "plate_crop_path", disk_path)
 
                     entry = VehicleEntryEvent(
                         registration_number=plate if has_readable_plate else None,
