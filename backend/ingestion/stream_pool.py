@@ -48,10 +48,10 @@ def validate_stream_source_security(source: Union[str, int]) -> None:
     """
     Validates stream source against SSRF, command injection, and dangerous schemes.
     """
-    if isinstance(source, int) or str(source).strip().isdigit():
+    if isinstance(source, int) or source.strip().isdigit():
         return  # Local webcam device index (0, 1, 2) is safe
 
-    src_str = str(source).strip()
+    src_str = source.strip()
 
     # Block command injection characters & null bytes
     if any(c in src_str for c in [";", "&", "|", "`", "$", "\n", "\r", "\0"]):
@@ -110,7 +110,7 @@ def is_public_rtsp_url(source: Union[str, int, None]) -> bool:
     if source is None or isinstance(source, int):
         return False
 
-    src_str = str(source).strip()
+    src_str = source.strip()
     if not src_str or src_str.isdigit():
         return False
 
@@ -146,7 +146,7 @@ def normalize_stream_source(source: Union[str, int]) -> str:
     if isinstance(source, int):
         return str(source)
 
-    src = str(source).strip()
+    src = source.strip()
     if not src:
         return "0"
 
@@ -479,7 +479,8 @@ class CameraStreamPool:
         if grabber and grabber.is_opened():
             ret, frame, capture_time = grabber.read_latest()
             if ret and frame is not None:
-                self._ensure_ai_worker(camera_id)
+                if settings.ENABLE_IN_PROCESS_ANPR:
+                    self._ensure_ai_worker(camera_id)
                 return True, frame, capture_time
 
         # Fallback HUD frame
@@ -903,14 +904,14 @@ class CameraStreamPool:
 
         protocol = "UNCONFIGURED"
         if source:
-            src_lower = str(source).lower()
+            src_lower = source.lower()
             if src_lower.startswith("rtsps://"):
                 protocol = "RTSPS"
             elif src_lower.startswith("rtsp://"):
                 protocol = "RTSP"
             elif src_lower.startswith(("http://", "https://")):
                 protocol = "HTTP/MJPEG"
-            elif str(source).isdigit():
+            elif source.isdigit():
                 protocol = "LOCAL_DEVICE"
             else:
                 protocol = "VIDEO_FILE"
