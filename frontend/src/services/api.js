@@ -973,6 +973,15 @@ export async function getUsersRoster() {
   return await res.json();
 }
 
+export function getCameraStreamUrl(cameraId, reloadKey = null) {
+  const params = new URLSearchParams();
+  const token = getStoredAuthToken();
+  if (token) params.set('token', token);
+  if (reloadKey) params.set('t', String(reloadKey));
+  const qs = params.toString();
+  return `${API_BASE}/cameras/${encodeURIComponent(cameraId)}/stream${qs ? `?${qs}` : ''}`;
+}
+
 export async function getCameraDetections(cameraId) {
   const res = await fetch(`${API_BASE}/cameras/${encodeURIComponent(cameraId)}/detections`, {
     headers: getAuthHeaders()

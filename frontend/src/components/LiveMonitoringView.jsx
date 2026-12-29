@@ -18,7 +18,7 @@ import {
   Layers,
   Sparkles
 } from 'lucide-react';
-import { API_BASE, getCameraDetections, getHandoffs, scanFrame } from '../services/api';
+import { API_BASE, getCameraDetections, getCameraStreamUrl, getHandoffs, scanFrame } from '../services/api';
 
 export default function LiveMonitoringView({
   cameras = [],
@@ -805,7 +805,7 @@ export default function LiveMonitoringView({
                     {/* Live Camera Stream (MJPEG) with Radar Grid Fallback */}
                     <img
                       key={`${cam.id}-${streamReloadKeys[cam.id] || 0}`}
-                      src={`${API_BASE}/cameras/${cam.id}/stream${streamReloadKeys[cam.id] ? `?t=${streamReloadKeys[cam.id]}` : ''}`}
+                      src={getCameraStreamUrl(cam.id, streamReloadKeys[cam.id])}
                       alt={cam.name}
                       style={{
                         position: 'absolute',

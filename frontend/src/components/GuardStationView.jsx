@@ -10,7 +10,7 @@ import {
   Car,
   PlusCircle
 } from 'lucide-react';
-import { API_BASE, checkPlateAuthorization, getCameraDetections } from '../services/api';
+import { API_BASE, checkPlateAuthorization, getCameraDetections, getCameraStreamUrl } from '../services/api';
 
 export default function GuardStationView({
   cameras = [],
@@ -332,7 +332,7 @@ export default function GuardStationView({
               </div>
             ) : selectedCamera && !streamError ? (
               <img
-                src={`${API_BASE}/cameras/${encodeURIComponent(selectedCamera.id)}/stream`}
+                src={getCameraStreamUrl(selectedCamera.id)}
                 alt={selectedCamera.name}
                 onError={() => setStreamError(true)}
                 style={{ width: '100%', height: '320px', objectFit: 'cover', display: 'block' }}

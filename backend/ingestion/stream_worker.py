@@ -229,7 +229,8 @@ class StreamIngestionWorker:
                     crossing_status="CROSSED" if obs_info.get("has_crossed") else "APPROACHING"
                 )
                 db.add(obs)
-                db.flush()
+                db.commit()
+                db.refresh(obs)
                 obs_dict[obs_info["track_id"]] = obs
 
                 # Add plate reading if OCR produced text this snapshot, or a
@@ -248,7 +249,7 @@ class StreamIngestionWorker:
                         is_valid_format=plate_crop_info.get("is_valid_format", False)
                     )
                     db.add(plate_reading)
-                    db.flush()
+                    db.commit()
 
                 # If camera is downstream, evaluate against pending handoffs
                 if camera.physical_role == "DOWNSTREAM":
