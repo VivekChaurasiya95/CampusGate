@@ -36,7 +36,8 @@ export default function LiveMonitoringView({
     let active = true;
     const poll = async () => {
       if (document.hidden) return;
-      const activeCams = cameras.filter((c) => c.is_active !== false);
+      const activeCams = cameras.filter((c) => c.is_active !== false && !c.is_mock);
+      if (activeCams.length === 0) return;
       const results = await Promise.all(
         activeCams.map(async (c) => {
           try {

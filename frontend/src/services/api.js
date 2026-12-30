@@ -177,6 +177,7 @@ export const MOCK_CAMERAS = [
   {
     id: 'gate-cam-1',
     name: 'Gate 1 - Main Entry',
+    is_mock: true,
     role: 'ENTRY_GATE',
     rtsp_url: 'rtsp://192.168.1.101:554/stream1',
     status: 'ONLINE',
@@ -189,6 +190,7 @@ export const MOCK_CAMERAS = [
   {
     id: 'gate-cam-2',
     name: 'Gate 2 - Side Entry',
+    is_mock: true,
     role: 'ENTRY_GATE',
     rtsp_url: 'rtsp://192.168.1.102:554/stream1',
     status: 'ONLINE',
@@ -201,6 +203,7 @@ export const MOCK_CAMERAS = [
   {
     id: 'road-cam-1',
     name: 'Campus Road',
+    is_mock: true,
     role: 'INTERNAL_CORRIDOR',
     rtsp_url: 'rtsp://192.168.1.103:554/stream1',
     status: 'ONLINE',
@@ -213,6 +216,7 @@ export const MOCK_CAMERAS = [
   {
     id: 'park-cam-1',
     name: 'Parking Area',
+    is_mock: true,
     role: 'PARKING_LOT',
     rtsp_url: 'rtsp://192.168.1.104:554/stream1',
     status: 'ONLINE',
