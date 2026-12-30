@@ -746,8 +746,8 @@ class CameraStreamPool:
                 if not cam:
                     return
 
-                from datetime import timezone
-                now_dt = datetime.now(timezone.utc)
+                from backend.models.entry import now_ist
+                now_dt = now_ist()
                 crop_path_str = None
                 if crop_img is not None and crop_img.size > 0:
                     from backend.ingestion.crop_manager import crop_manager

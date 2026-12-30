@@ -13,7 +13,7 @@ from backend.core.config import settings
 from backend.core.database import SessionLocal
 from backend.models.camera import Camera
 from backend.models.observation import VehicleObservation, PlateReading
-from backend.models.entry import VehicleEntryEvent
+from backend.models.entry import VehicleEntryEvent, now_ist
 from backend.models.authorized import AuthorizedVehicle
 from backend.reconciliation.engine import ReconciliationEngine
 from backend.vision.tracker import CameraVisionTracker, VirtualEntryLine
@@ -204,7 +204,7 @@ class StreamIngestionWorker:
             if not camera:
                 return
 
-            now = datetime.now(timezone.utc)
+            now = now_ist()
             obs_dict = {}
 
             # 1. Record observations & plate readings
@@ -348,6 +348,8 @@ class StreamIngestionWorker:
                         continue
 
                     obs_row = obs_dict.get(obs_data["track_id"])
+                    if obs_row is not None:
+                        setattr(obs_row, "crossing_status", "CROSSED")
                     if sess_id:
                         self._recorded_sessions[sess_id] = now_ts
                     self._recorded_plates[plate] = now_ts
