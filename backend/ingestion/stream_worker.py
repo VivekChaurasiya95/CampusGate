@@ -1,3 +1,4 @@
+import re
 import time
 import cv2
 import logging
@@ -5,7 +6,7 @@ import uuid
 import queue
 import threading
 from pathlib import Path
-from typing import Optional, Tuple, Callable
+from typing import Dict, Optional, Tuple, Callable
 from datetime import datetime, timezone
 
 from backend.core.config import settings
@@ -85,6 +86,8 @@ class StreamIngestionWorker:
 
         # Lightweight motion pre-filter to skip YOLO on empty roads (P-03)
         self.motion_filter = MotionPreFilter()
+        self._recorded_sessions: Dict[str, float] = {}
+        self._recorded_plates: Dict[str, float] = {}
 
     def run(self, max_frames: Optional[int] = None):
         """Main capture and ingestion loop (capture -> snapshot -> post-process)."""
@@ -268,8 +271,13 @@ class StreamIngestionWorker:
                     plate = event.get("plate")
                     plate_conf = float(event.get("plate_conf") or 0.0)
                     is_valid = event.get("is_valid_format", False)
-                    has_readable_plate = bool(plate and len(plate) >= 4 and (is_valid or plate_conf >= 0.45))
+                    clean_plate = bool(plate and not re.search(r"(.)\1{3,}", plate))
+                    has_readable_plate = bool(clean_plate and len(plate) >= 4 and (is_valid or plate_conf >= 0.45))
                     obs = obs_dict.get(event["track_id"])
+                    if event.get("session_id"):
+                        self._recorded_sessions[str(event["session_id"])] = time.time()
+                    if has_readable_plate and plate:
+                        self._recorded_plates[plate] = time.time()
 
                     identity_status = "IDENTIFIED" if (plate and is_valid) else ("REVIEW_REQUIRED" if has_readable_plate else "HANDOFF_PENDING")
                     authorization_state = "REVIEW_REQUIRED"
@@ -319,6 +327,60 @@ class StreamIngestionWorker:
                             "plate": entry.registration_number,
                             "identity_status": entry.identity_status,
                             "authorization_state": entry.authorization_state
+                        })
+
+            # 3. Also record stationary / barrier-stopped vehicles on ENTRY gates when a clean plate is read
+            if str(camera.physical_role or "").upper() in ("ENTRY", "ENTRY_GATE"):
+                now_ts = time.time()
+                for obs_data in results["observations"]:
+                    sess_id = str(obs_data.get("session_id") or "")
+                    if obs_data.get("has_crossed") or (sess_id and sess_id in self._recorded_sessions):
+                        continue
+                    pc = obs_data.get("plate_crop_info") or {}
+                    plate = pc.get("normalized_plate")
+                    plate_conf = float(pc.get("ocr_conf") or 0.0)
+                    is_valid = bool(pc.get("is_valid_format", False))
+                    if not (plate and len(plate) >= 5 and not re.search(r"(.)\1{3,}", plate)):
+                        continue
+                    if not (is_valid or plate_conf >= 0.45):
+                        continue
+                    if now_ts - self._recorded_plates.get(plate, 0.0) < 30.0:
+                        continue
+
+                    obs_row = obs_dict.get(obs_data["track_id"])
+                    if sess_id:
+                        self._recorded_sessions[sess_id] = now_ts
+                    self._recorded_plates[plate] = now_ts
+
+                    auth_rec = db.query(AuthorizedVehicle).filter(
+                        AuthorizedVehicle.registration_number == plate,
+                        AuthorizedVehicle.is_active == True
+                    ).first()
+                    authorization_state = "AUTHORIZED" if auth_rec else "NOT_MATCHED"
+                    identity_status = "IDENTIFIED" if is_valid else "REVIEW_REQUIRED"
+
+                    entry = VehicleEntryEvent(
+                        registration_number=plate,
+                        first_observed_at=now,
+                        entry_confirmed_at=now,
+                        identity_status=identity_status,
+                        authorization_state=authorization_state,
+                        resolution_method="DIRECT_ENTRY_OCR",
+                        primary_camera_id=self.camera_id,
+                        primary_observation_id=obs_row.id if obs_row else None,
+                    )
+                    db.add(entry)
+                    db.commit()
+                    db.refresh(entry)
+                    cache.delete("cache:audit_summary")
+                    if self.event_callback:
+                        self.event_callback({
+                            "type": "ENTRY_EVENT",
+                            "entry_id": entry.id,
+                            "camera_id": self.camera_id,
+                            "plate": entry.registration_number,
+                            "identity_status": entry.identity_status,
+                            "authorization_state": entry.authorization_state,
                         })
 
             db.commit()
