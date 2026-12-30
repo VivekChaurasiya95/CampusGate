@@ -674,7 +674,8 @@ class CameraStreamPool:
                                 recent[existing_idx] = entry
                             else:
                                 recent.insert(0, entry)
-                            if len(plate_txt) >= 4:
+                            # Skip persisting obvious repeated-char gibberish (e.g. AX44XXXXX) to entry_events
+                            if len(plate_txt) >= 4 and not re.search(r"(.)\1{3,}", plate_txt):
                                 crop_img = None
                                 pbox = p.get("box")
                                 if pbox and len(pbox) == 4:
@@ -841,7 +842,7 @@ class CameraStreamPool:
         line_y = int(h * 0.72)
         cv2.line(out, (int(w * 0.08), line_y), (int(w * 0.92), line_y), (16, 185, 129), 2)
 
-        if not det or (time.time() - det.get("updated_at", 0.0) > 6.0):
+        if not det or (time.time() - det.get("updated_at", 0.0) > 10.0):
             return out
 
         for veh in det.get("vehicles", []):
