@@ -42,9 +42,11 @@ export default function GuardStationView({
     }
   }, [cameras, selectedCameraId]);
 
+  const selectedCamera = cameras.find((c) => c.id === selectedCameraId) || null;
+
   // Poll live ANPR detections for the selected gate camera
   useEffect(() => {
-    if (!selectedCameraId) return;
+    if (!selectedCameraId || !selectedCamera || selectedCamera.is_mock) return;
     let active = true;
     const pollDetections = async () => {
       try {
@@ -77,9 +79,7 @@ export default function GuardStationView({
       active = false;
       clearInterval(timer);
     };
-  }, [selectedCameraId]);
-
-  const selectedCamera = cameras.find((c) => c.id === selectedCameraId) || null;
+  }, [selectedCameraId, selectedCamera]);
 
   const handleOpenBarrier = () => {
     setBarrierStatus('OPEN');
