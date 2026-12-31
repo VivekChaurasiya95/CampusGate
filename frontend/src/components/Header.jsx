@@ -75,8 +75,9 @@ export default function Header({
 
   return (
     <header className="cg-header" style={{
-      height: '74px',
+      height: '66px',
       backgroundColor: 'var(--bg-surface)',
+      backdropFilter: 'blur(12px)',
       borderBottom: '1px solid var(--border-subtle)',
       padding: '0 28px',
       display: 'flex',
@@ -182,13 +183,13 @@ export default function Header({
             onClick={onTriggerSimulation}
             title="Simulate Vehicle Arrival (Auto OCR Latch)"
             style={{
-              padding: '8px 12px',
-              borderRadius: '10px',
-              backgroundColor: 'var(--bg-card-hover)',
-              border: '1px solid var(--border-medium)',
-              color: 'var(--text-main)',
-              fontSize: '12px',
-              fontWeight: 700,
+              padding: '7px 11px',
+              borderRadius: '9px',
+              backgroundColor: 'transparent',
+              border: '1px solid var(--border-subtle)',
+              color: 'var(--text-secondary)',
+              fontSize: '11px',
+              fontWeight: 600,
               display: 'flex',
               alignItems: 'center',
               gap: '6px',

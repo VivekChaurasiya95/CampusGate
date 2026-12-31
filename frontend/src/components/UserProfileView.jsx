@@ -1,89 +1,47 @@
 import React, { useState, useEffect } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import {
-  AreaChart,
-  Area,
-  BarChart,
-  Bar,
-  PieChart,
-  Pie,
-  Cell,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer
-} from 'recharts';
-import {
-  ArrowLeft,
   Car,
   ShieldCheck,
-  Calendar,
-  Building,
-  Mail,
-  Edit3,
+  ShieldAlert,
   QrCode,
-  Download,
-  Share2,
-  CheckCircle2,
-  Sparkles,
-  BarChart3,
-  TrendingUp,
   Clock,
-  Compass,
-  Zap,
   Activity,
   PlusCircle,
-  ExternalLink,
-  ChevronRight,
-  ShieldAlert,
-  Layers,
-  Bike
+  Zap,
+  Calendar
 } from 'lucide-react';
 import { fetchUserMonthlyStats } from '../services/api';
 
 export default function UserProfileView({
   currentUser: propUser,
-  onBackToHome,
   onNavigateToSettings
 }) {
-  const [activeSection, setActiveSection] = useState('pass'); // 'pass', 'history'
+  const [activeSection, setActiveSection] = useState('pass'); // 'pass' | 'history'
   const [statsData, setStatsData] = useState(null);
-  const [isLoadingStats, setIsLoadingStats] = useState(true);
 
   const currentUser = {
     id: propUser?.id || 'usr-me',
     name: propUser?.name || 'Campus Member',
     role: propUser?.role === 'admin' ? 'Security Administrator' : propUser?.role === 'guard' ? 'Gate Security Officer' : 'Campus Resident',
-    userType: propUser?.role === 'admin' ? 'ADMIN' : propUser?.role === 'guard' ? 'GUARD' : 'STUDENT',
     department: propUser?.department || 'Campus Member',
     email: propUser?.email || '',
-    phone: propUser?.phone || '',
-    vehicles: Array.isArray(propUser?.vehicles) ? propUser.vehicles : [],
-    vehicleType: 'Registered Vehicle',
-    passStatus: 'Active Clearance',
     validTill: '31 Dec 2026',
     semester: propUser?.is_superadmin ? 'Superadmin Operator' : 'Verified Resident Permit',
-    rollNumber: propUser?.google_id ? `GID-${String(propUser.google_id).slice(-6)}` : (propUser?.id || 'MEMBER').toUpperCase(),
+    rollNumber: propUser?.google_id ? `GID-${String(propUser.google_id).slice(-6)}` : String(propUser?.id || 'MEMBER').toUpperCase(),
     initials: (propUser?.name || 'CM').split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()
   };
 
   useEffect(() => {
     let isMounted = true;
     async function loadStats() {
-      setIsLoadingStats(true);
       try {
         const data = await fetchUserMonthlyStats();
-        if (isMounted && data) {
-          setStatsData(data);
-        }
+        if (isMounted && data) setStatsData(data);
       } catch (e) {
         console.warn('Could not load user monthly stats:', e);
-      } finally {
-        if (isMounted) setIsLoadingStats(false);
       }
     }
-
     loadStats();
     return () => { isMounted = false; };
   }, [currentUser.email, currentUser.name]);
@@ -93,628 +51,444 @@ export default function UserProfileView({
     registered_vehicles_count: 0,
     days_active_this_month: 0,
     weekly_travel_frequency: '0 days / week',
-    peak_travel_window: 'No trips yet',
-    avg_daily_trips: '0',
-    on_time_ingress_rate: '--',
-    avg_barrier_lift_ms: '--',
-    most_frequent_gate: 'No entries yet'
+    avg_daily_trips: 0,
+    avg_barrier_lift_ms: 'N/A'
   };
 
   const registeredVehiclesList = statsData?.registered_vehicles || [];
-
-  const dailyTrendData = statsData?.daily_ingress_trend || [];
-  const hourlyData = statsData?.hourly_distribution || [];
-  const gateData = statsData?.gate_distribution || [];
   const recentEntriesList = statsData?.recent_entries || [];
+  const hasVehicle = registeredVehiclesList.length > 0;
+  const primaryPlate = hasVehicle ? registeredVehiclesList[0].registration_number : null;
 
   const qrDataPayload = JSON.stringify({
     passId: `CG-PASS-${currentUser.rollNumber}`,
     name: currentUser.name,
-    plate: registeredVehiclesList[0]?.registration_number || 'UNREGISTERED',
-    status: registeredVehiclesList.length > 0 ? 'AUTHORIZED' : 'NO_VEHICLE',
+    plate: primaryPlate || 'UNREGISTERED',
+    status: hasVehicle ? 'AUTHORIZED' : 'NO_VEHICLE',
     validTill: currentUser.validTill,
-    issuedBy: 'CampusGate Security Council'
+    issuedBy: 'CampusGate Security Division'
   });
 
-  // Custom Chart Tooltip
-  const CustomTooltip = ({ active, payload, label }) => {
-    if (active && payload && payload.length) {
-      const dataPoint = payload[0].payload;
-      return (
-        <div style={{
-          backgroundColor: 'var(--bg-card)',
-          border: '1px solid var(--border-subtle)',
-          borderRadius: '10px',
-          padding: '10px 14px',
-          boxShadow: 'var(--shadow-elevated)',
-          fontSize: '12px'
-        }}>
-          <div style={{ color: 'var(--text-main)', fontWeight: 800, marginBottom: '4px' }}>
-            {dataPoint.date} ({dataPoint.weekday})
-          </div>
-          <div style={{ color: 'var(--accent-primary)', display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700 }}>
-            <Activity size={14} />
-            <span>Campus Trips: {dataPoint.trips}</span>
-          </div>
-          <div style={{ color: 'var(--text-muted)', fontSize: '11px', marginTop: '4px' }}>
-            Status: {dataPoint.trips > 0 ? 'Gate Ingress Verified' : 'No Travel Recorded'}
-          </div>
-        </div>
-      );
+  const kpis = [
+    {
+      label: 'Monthly Trips',
+      value: summary.total_trips_this_month ?? 0,
+      sub: summary.days_active_this_month > 0
+        ? `${summary.days_active_this_month} active days this month`
+        : 'No trips recorded yet',
+      icon: Activity,
+      accent: '#38bdf8'
+    },
+    {
+      label: 'Registered Vehicles',
+      value: registeredVehiclesList.length,
+      sub: hasVehicle ? `${primaryPlate} linked` : 'No vehicle linked yet',
+      icon: Car,
+      accent: '#10b981'
+    },
+    {
+      label: 'Travel Frequency',
+      value: summary.weekly_travel_frequency || '0 days / week',
+      sub: `Avg ${summary.avg_daily_trips ?? 0} trips / active day`,
+      icon: Calendar,
+      accent: '#f59e0b'
+    },
+    {
+      label: 'Clearance Time',
+      value: summary.avg_barrier_lift_ms && summary.avg_barrier_lift_ms !== 'N/A' ? summary.avg_barrier_lift_ms : '--',
+      sub: hasVehicle ? 'Automatic boom gate lift' : 'Link a vehicle to activate',
+      icon: Zap,
+      accent: '#a78bfa'
     }
-    return null;
-  };
+  ];
 
   return (
-    <div style={{
-      maxWidth: '1080px',
-      margin: '0 auto',
-      padding: '24px 20px',
-      display: 'flex',
-      flexDirection: 'column',
-      gap: '24px'
-    }}>
-      {/* Top Header Bar */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
-        <button
-          onClick={onBackToHome}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            backgroundColor: 'var(--bg-card)',
-            color: 'var(--text-main)',
-            border: '1px solid var(--border-subtle)',
-            borderRadius: '10px',
-            padding: '8px 16px',
-            fontSize: '12px',
-            fontWeight: 700,
-            cursor: 'pointer',
-            transition: 'all 0.2s'
-          }}
-        >
-          <ArrowLeft size={16} />
-          <span>Back to Home</span>
-        </button>
-
-        {!propUser && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <span style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 600 }}>Demo Persona:</span>
-            <select
-              value={selectedUserIndex}
-              onChange={(e) => setSelectedUserIndex(parseInt(e.target.value))}
-              style={{
-                backgroundColor: 'var(--bg-card)',
-                border: '1px solid var(--border-subtle)',
-                borderRadius: '8px',
-                padding: '6px 12px',
-                fontSize: '12px',
-                color: 'var(--text-main)',
-                fontWeight: 600
-              }}
-            >
-              {MOCK_ALL_USERS.map((u, i) => (
-                <option key={u.id} value={i}>
-                  {u.name} ({u.role})
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-      </div>
-
-      {/* =========================================================
-          USER PROFILE HERO & MONTHLY KPI HIGHLIGHT CARDS
-         ========================================================= */}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '24px', maxWidth: '1120px', margin: '0 auto' }}>
+      {/* Elevated Profile Header Card */}
       <div style={{
         backgroundColor: 'var(--bg-card)',
-        borderRadius: '20px',
+        borderRadius: '18px',
+        padding: '28px',
         border: '1px solid var(--border-subtle)',
-        padding: '24px 28px',
-        boxShadow: 'var(--shadow-elevated)',
+        boxShadow: '0 10px 32px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.05)',
         display: 'flex',
         flexDirection: 'column',
-        gap: '20px'
+        gap: '24px'
       }}>
-        {/* User Identity Row */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '16px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '18px' }}>
+        <div style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '16px'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '18px', minWidth: 0 }}>
             <div style={{
-              width: '68px',
-              height: '68px',
-              borderRadius: '18px',
-              background: 'linear-gradient(135deg, #2563eb, #1d4ed8)',
+              width: '58px',
+              height: '58px',
+              borderRadius: '16px',
+              background: 'linear-gradient(135deg, #2563eb, #38bdf8)',
+              color: '#ffffff',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              fontSize: '24px',
+              fontSize: '20px',
               fontWeight: 800,
-              color: '#ffffff',
-              boxShadow: '0 8px 20px rgba(37, 99, 235, 0.3)'
+              letterSpacing: '0.02em',
+              boxShadow: '0 8px 20px rgba(37, 99, 235, 0.28)',
+              flexShrink: 0
             }}>
               {currentUser.initials}
             </div>
 
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <h1 style={{ fontSize: '24px', fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                <h2 style={{ fontSize: '22px', fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--text-main)', margin: 0 }}>
                   {currentUser.name}
-                </h1>
+                </h2>
                 <span style={{
-                  fontSize: '11px',
-                  fontWeight: 800,
-                  backgroundColor: 'rgba(16, 185, 129, 0.12)',
-                  color: 'var(--color-emerald)',
-                  border: '1px solid rgba(16, 185, 129, 0.3)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
                   padding: '3px 10px',
-                  borderRadius: '99px',
-                  textTransform: 'uppercase'
+                  borderRadius: '999px',
+                  fontSize: '10px',
+                  fontWeight: 700,
+                  letterSpacing: '0.05em',
+                  textTransform: 'uppercase',
+                  color: hasVehicle ? '#10b981' : '#f59e0b',
+                  backgroundColor: hasVehicle ? 'rgba(16,185,129,0.12)' : 'rgba(245,158,11,0.12)',
+                  border: `1px solid ${hasVehicle ? 'rgba(16,185,129,0.28)' : 'rgba(245,158,11,0.28)'}`
                 }}>
-                  {currentUser.passStatus}
+                  {hasVehicle ? <ShieldCheck size={12} /> : <ShieldAlert size={12} />}
+                  <span>{hasVehicle ? 'Active Clearance' : 'No Vehicle Linked'}</span>
                 </span>
               </div>
-
               <div style={{ fontSize: '13px', color: 'var(--text-secondary)', marginTop: '4px' }}>
-                {currentUser.role} • {currentUser.department}
+                {currentUser.role} · {currentUser.department}
               </div>
-
-              <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)', marginTop: '2px' }}>
-                Campus ID: {currentUser.rollNumber} • {currentUser.email}
+              <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)', marginTop: '3px' }}>
+                {currentUser.rollNumber}{currentUser.email ? ` · ${currentUser.email}` : ''}
               </div>
             </div>
           </div>
 
-          <button
-            onClick={onNavigateToSettings}
-            style={{
-              backgroundColor: 'var(--accent-primary)',
-              color: 'var(--accent-primary-text)',
-              border: 'none',
-              borderRadius: '10px',
-              padding: '10px 18px',
-              fontSize: '12px',
-              fontWeight: 700,
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              cursor: 'pointer',
-              boxShadow: '0 4px 12px rgba(37, 99, 235, 0.25)'
-            }}
-          >
-            <PlusCircle size={15} />
-            <span>Register New Vehicle</span>
-          </button>
+          {onNavigateToSettings && (
+            <button
+              onClick={onNavigateToSettings}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '10px 16px',
+                borderRadius: '10px',
+                border: 'none',
+                backgroundColor: 'var(--accent-primary)',
+                color: 'var(--accent-primary-text)',
+                fontSize: '12px',
+                fontWeight: 700,
+                cursor: 'pointer',
+                boxShadow: '0 6px 18px rgba(0, 0, 0, 0.18)',
+                whiteSpace: 'nowrap'
+              }}
+            >
+              <PlusCircle size={15} />
+              <span>{hasVehicle ? 'Manage Vehicles' : 'Register Vehicle'}</span>
+            </button>
+          )}
         </div>
 
-        {/* 4 Interactive Monthly Summary Metric Tiles */}
+        {/* 4 Crisp KPI Tiles */}
         <div style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
-          gap: '14px',
-          paddingTop: '8px'
+          gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+          gap: '14px'
         }}>
-          {/* Card 1: Total Trips This Month */}
-          <div style={{
-            backgroundColor: 'var(--bg-card-subtle)',
-            borderRadius: '14px',
-            padding: '16px 18px',
-            border: '1px solid var(--border-subtle)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '6px'
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', color: 'var(--text-secondary)', fontSize: '12px', fontWeight: 600 }}>
-              <span>Monthly Campus Trips</span>
-              <Activity size={16} color="#3b82f6" />
-            </div>
-            <div style={{ fontSize: '28px', fontWeight: 800, color: 'var(--text-main)', letterSpacing: '-0.5px' }}>
-              {summary.total_trips_this_month}
-            </div>
-            <div style={{ fontSize: '11px', color: 'var(--color-emerald)', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '4px' }}>
-              <TrendingUp size={12} />
-              <span>{summary.days_active_this_month} active days this month</span>
-            </div>
-          </div>
-
-          {/* Card 2: Registered Vehicles */}
-          <div style={{
-            backgroundColor: 'var(--bg-card-subtle)',
-            borderRadius: '14px',
-            padding: '16px 18px',
-            border: '1px solid var(--border-subtle)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '6px'
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', color: 'var(--text-secondary)', fontSize: '12px', fontWeight: 600 }}>
-              <span>Registered Vehicles</span>
-              <Car size={16} color="#10b981" />
-            </div>
-            <div style={{ fontSize: '28px', fontWeight: 800, color: 'var(--text-main)', letterSpacing: '-0.5px' }}>
-              {summary.registered_vehicles_count}
-            </div>
-            <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-              {registeredVehiclesList.length > 0
-                ? registeredVehiclesList.map(v => v.registration_number).join(', ')
-                : 'No vehicles registered yet'}
-            </div>
-          </div>
-
-          {/* Card 3: Travel Frequency */}
-          <div style={{
-            backgroundColor: 'var(--bg-card-subtle)',
-            borderRadius: '14px',
-            padding: '16px 18px',
-            border: '1px solid var(--border-subtle)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '6px'
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', color: 'var(--text-secondary)', fontSize: '12px', fontWeight: 600 }}>
-              <span>Travel Frequency</span>
-              <Calendar size={16} color="#f59e0b" />
-            </div>
-            <div style={{ fontSize: '24px', fontWeight: 800, color: 'var(--text-main)' }}>
-              {summary.weekly_travel_frequency}
-            </div>
-            <div style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
-              Avg: {summary.avg_daily_trips} trips / commute day
-            </div>
-          </div>
-
-          {/* Card 4: FastPass Clearance Speed */}
-          <div style={{
-            backgroundColor: 'var(--bg-card-subtle)',
-            borderRadius: '14px',
-            padding: '16px 18px',
-            border: '1px solid var(--border-subtle)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '6px'
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', color: 'var(--text-secondary)', fontSize: '12px', fontWeight: 600 }}>
-              <span>Gate Clearance</span>
-              <Zap size={16} color="#8b5cf6" />
-            </div>
-            <div style={{ fontSize: '24px', fontWeight: 800, color: 'var(--color-emerald)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <span>{summary.avg_barrier_lift_ms}</span>
-            </div>
-            <div style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
-              {summary.on_time_ingress_rate} Instant Boom Lift
-            </div>
-          </div>
+          {kpis.map((kpi) => {
+            const Icon = kpi.icon;
+            return (
+              <div
+                key={kpi.label}
+                style={{
+                  padding: '16px 18px',
+                  borderRadius: '13px',
+                  backgroundColor: 'var(--bg-card-subtle)',
+                  border: '1px solid var(--border-subtle)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '6px'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <span style={{ fontSize: '12px', fontWeight: 500, color: 'var(--text-muted)' }}>
+                    {kpi.label}
+                  </span>
+                  <Icon size={15} style={{ color: kpi.accent }} />
+                </div>
+                <div style={{
+                  fontSize: '24px',
+                  fontWeight: 800,
+                  letterSpacing: '-0.02em',
+                  color: 'var(--text-main)',
+                  fontVariantNumeric: 'tabular-nums'
+                }}>
+                  {kpi.value}
+                </div>
+                <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+                  {kpi.sub}
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
 
-      {/* =========================================================
-          SECTION NAVIGATION BAR (PASS, LOG)
-         ========================================================= */}
+      {/* Matching Underline Tabs */}
       <div style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: '8px',
-        borderBottom: '1px solid var(--border-subtle)',
-        paddingBottom: '12px',
-        overflowX: 'auto'
+        backgroundColor: 'var(--bg-card)',
+        borderRadius: '18px',
+        border: '1px solid var(--border-subtle)',
+        boxShadow: '0 10px 32px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.05)',
+        overflow: 'hidden'
       }}>
-        <button
-          onClick={() => setActiveSection('pass')}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            padding: '10px 18px',
-            borderRadius: '10px',
-            border: activeSection === 'pass' ? '1px solid var(--accent-primary)' : '1px solid transparent',
-            backgroundColor: activeSection === 'pass' ? 'rgba(37, 99, 235, 0.12)' : 'transparent',
-            color: activeSection === 'pass' ? 'var(--accent-primary)' : 'var(--text-secondary)',
-            fontSize: '13px',
-            fontWeight: 700,
-            cursor: 'pointer',
-            transition: 'all 0.2s'
-          }}
-        >
-          <QrCode size={16} />
-          <span>Digital Gate Pass (QR)</span>
-        </button>
-
-        <button
-          onClick={() => setActiveSection('history')}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            padding: '10px 18px',
-            borderRadius: '10px',
-            border: activeSection === 'history' ? '1px solid var(--accent-primary)' : '1px solid transparent',
-            backgroundColor: activeSection === 'history' ? 'rgba(37, 99, 235, 0.12)' : 'transparent',
-            color: activeSection === 'history' ? 'var(--accent-primary)' : 'var(--text-secondary)',
-            fontSize: '13px',
-            fontWeight: 700,
-            cursor: 'pointer',
-            transition: 'all 0.2s'
-          }}
-        >
-          <Clock size={16} />
-          <span>Ingress Gate Logs ({recentEntriesList.length})</span>
-        </button>
-      </div>
-
-      {/* =========================================================
-          TAB 1: DIGITAL SMART GATE PASS (QR BADGE CARD)
-         ========================================================= */}
-      {activeSection === 'pass' && (
         <div style={{
-          backgroundColor: 'var(--bg-card)',
-          borderRadius: '20px',
-          border: '1px solid var(--border-subtle)',
-          overflow: 'hidden',
-          boxShadow: 'var(--shadow-elevated)',
           display: 'flex',
-          flexDirection: 'column'
+          gap: '6px',
+          padding: '0 24px',
+          borderBottom: '1px solid var(--border-subtle)'
         }}>
-          {/* Pass Top Ribbon */}
-          <div style={{
-            backgroundColor: 'var(--accent-primary)',
-            color: 'var(--accent-primary-text)',
-            padding: '16px 24px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between'
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <ShieldCheck size={22} />
-              <div>
-                <div style={{ fontSize: '14px', fontWeight: 800, letterSpacing: '0.5px', textTransform: 'uppercase' }}>
-                  CampusGate Official Digital Pass
-                </div>
-                <div style={{ fontSize: '11px', opacity: 0.85 }}>
-                  Madhav Institute of Technology & Science • Security Division
-                </div>
-              </div>
-            </div>
+          {[
+            { id: 'pass', label: 'Digital Gate Pass (QR)', icon: QrCode },
+            { id: 'history', label: `Ingress Logs (${recentEntriesList.length})`, icon: Clock }
+          ].map((tab) => {
+            const Icon = tab.icon;
+            const active = activeSection === tab.id;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => setActiveSection(tab.id)}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  padding: '15px 14px',
+                  background: 'none',
+                  border: 'none',
+                  borderBottom: active ? '2px solid #38bdf8' : '2px solid transparent',
+                  color: active ? 'var(--text-main)' : 'var(--text-secondary)',
+                  fontSize: '13px',
+                  fontWeight: active ? 600 : 500,
+                  cursor: 'pointer'
+                }}
+              >
+                <Icon size={15} />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
 
-            <div style={{
-              fontSize: '11px',
-              fontWeight: 800,
-              backgroundColor: 'rgba(255, 255, 255, 0.2)',
-              padding: '4px 10px',
-              borderRadius: '99px',
-              textTransform: 'uppercase',
-              letterSpacing: '0.4px'
-            }}>
-              RFID & OCR Linked
-            </div>
-          </div>
-
-          {/* Pass Content Body: Split Left (Details) & Right (Large QR Code) */}
+        {activeSection === 'pass' ? (
           <div style={{
             padding: '28px',
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+            gridTemplateColumns: 'minmax(0, 1.35fr) minmax(240px, 0.65fr)',
             gap: '28px',
             alignItems: 'center'
           }}>
-            {/* Left Details */}
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '18px' }}>
-                <div style={{
-                  width: '64px',
-                  height: '64px',
-                  borderRadius: '16px',
-                  background: 'linear-gradient(135deg, #3b82f6, #1d4ed8)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontSize: '22px',
-                  fontWeight: 800,
-                  color: '#fff',
-                  boxShadow: '0 4px 12px rgba(37, 99, 235, 0.3)'
-                }}>
-                  {currentUser.initials}
-                </div>
-
-                <div>
-                  <h3 style={{ fontSize: '22px', fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>
-                    {currentUser.name}
-                  </h3>
-                  <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>
-                    {currentUser.role} • {currentUser.department}
-                  </div>
-                  <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
-                    ID: {currentUser.rollNumber}
-                  </div>
-                </div>
-              </div>
-
-              {/* Quick Badge Metadata Grid */}
+            {/* Left: Cohesive Digital Credential */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
               <div style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(2, 1fr)',
-                gap: '12px',
-                backgroundColor: 'var(--bg-card-subtle)',
-                padding: '16px',
-                borderRadius: '12px',
-                border: '1px solid var(--border-subtle)'
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                paddingBottom: '14px',
+                borderBottom: '1px solid var(--border-subtle)'
               }}>
                 <div>
-                  <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>Vehicle License Plate</div>
-                  <div className="plate-number" style={{ fontSize: '15px', color: 'var(--accent-primary)', marginTop: '2px' }}>
-                    {registeredVehiclesList[0]?.registration_number || 'No Vehicle Registered'}
+                  <div style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#38bdf8' }}>
+                    CampusGate Digital Pass
+                  </div>
+                  <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                    Madhav Institute of Technology &amp; Science · Security Division
+                  </div>
+                </div>
+                <span style={{
+                  fontSize: '10px',
+                  fontWeight: 700,
+                  letterSpacing: '0.06em',
+                  textTransform: 'uppercase',
+                  color: hasVehicle ? '#10b981' : 'var(--text-muted)',
+                  padding: '4px 10px',
+                  borderRadius: '999px',
+                  backgroundColor: hasVehicle ? 'rgba(16,185,129,0.12)' : 'var(--bg-card-subtle)',
+                  border: `1px solid ${hasVehicle ? 'rgba(16,185,129,0.28)' : 'var(--border-subtle)'}`
+                }}>
+                  {hasVehicle ? 'RFID & OCR Linked' : 'Identity Only'}
+                </span>
+              </div>
+
+              <div style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                gap: '16px'
+              }}>
+                <div>
+                  <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '6px' }}>
+                    Vehicle License Plate
+                  </div>
+                  {hasVehicle ? (
+                    <span style={{
+                      display: 'inline-block',
+                      fontFamily: 'var(--font-mono)',
+                      fontSize: '16px',
+                      fontWeight: 800,
+                      letterSpacing: '0.06em',
+                      color: 'var(--text-main)',
+                      padding: '8px 14px',
+                      borderRadius: '9px',
+                      backgroundColor: 'var(--bg-card-subtle)',
+                      border: '1px solid var(--border-medium)',
+                      whiteSpace: 'nowrap'
+                    }}>
+                      {primaryPlate}
+                    </span>
+                  ) : (
+                    <span style={{
+                      display: 'inline-block',
+                      fontSize: '13px',
+                      fontWeight: 500,
+                      color: 'var(--text-muted)',
+                      padding: '8px 14px',
+                      borderRadius: '9px',
+                      backgroundColor: 'var(--bg-card-subtle)',
+                      border: '1px dashed var(--border-medium)',
+                      whiteSpace: 'nowrap'
+                    }}>
+                      No vehicle linked
+                    </span>
+                  )}
+                </div>
+
+                <div>
+                  <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '6px' }}>
+                    Clearance Status
+                  </div>
+                  <div style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    fontSize: '13px',
+                    fontWeight: 700,
+                    color: hasVehicle ? '#10b981' : '#f59e0b',
+                    paddingTop: '8px'
+                  }}>
+                    <span style={{
+                      width: '7px',
+                      height: '7px',
+                      borderRadius: '50%',
+                      backgroundColor: hasVehicle ? '#10b981' : '#f59e0b'
+                    }} />
+                    <span>{hasVehicle ? 'Active Clearance' : 'Pending Vehicle Link'}</span>
                   </div>
                 </div>
 
                 <div>
-                  <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>Clearance Status</div>
-                  <div style={{ fontSize: '13px', fontWeight: 800, color: 'var(--color-emerald)', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                    <CheckCircle2 size={14} />
-                    <span>{currentUser.passStatus}</span>
+                  <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '4px' }}>
+                    Valid Until
                   </div>
-                </div>
-
-                <div>
-                  <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>Valid Until</div>
-                  <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-main)', marginTop: '2px' }}>
+                  <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-main)' }}>
                     {currentUser.validTill}
                   </div>
                 </div>
 
                 <div>
-                  <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>Permit Category</div>
-                  <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-main)', marginTop: '2px' }}>
+                  <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '4px' }}>
+                    Permit Category
+                  </div>
+                  <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-main)' }}>
                     {currentUser.semester}
                   </div>
                 </div>
               </div>
             </div>
 
-            {/* Right: High-Res Scannable QR Pass */}
+            {/* Right: Compact Elevated QR Panel (only QR matrix gets white quiet zone) */}
             <div style={{
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
-              justifyContent: 'center',
-              backgroundColor: '#ffffff',
-              padding: '20px',
-              borderRadius: '16px',
-              boxShadow: '0 4px 16px rgba(0,0,0,0.08)',
-              border: '1px solid #e2e8f0'
+              gap: '12px',
+              padding: '22px',
+              borderRadius: '14px',
+              backgroundColor: 'var(--bg-card-subtle)',
+              border: '1px solid var(--border-subtle)'
             }}>
-              <QRCodeSVG
-                value={qrDataPayload}
-                size={170}
-                level="H"
-                includeMargin={false}
-              />
               <div style={{
-                fontSize: '10px',
-                fontWeight: 800,
-                color: '#475569',
-                marginTop: '12px',
-                textTransform: 'uppercase',
-                letterSpacing: '0.6px',
-                textAlign: 'center'
+                padding: '12px',
+                borderRadius: '12px',
+                backgroundColor: '#ffffff',
+                boxShadow: '0 8px 24px rgba(0, 0, 0, 0.25)'
               }}>
-                Scan at Gate Barrier Scanner
+                <QRCodeSVG value={qrDataPayload} size={148} level="M" includeMargin={false} />
               </div>
-              <div style={{
-                fontSize: '9px',
-                color: '#94a3b8',
-                fontFamily: 'monospace',
-                marginTop: '2px'
-              }}>
-                ID: {currentUser.rollNumber}
+              <div style={{ textAlign: 'center' }}>
+                <div style={{ fontSize: '10px', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--text-secondary)' }}>
+                  {hasVehicle ? 'Scan at Gate Barrier' : 'Personal Identity QR'}
+                </div>
+                <div style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)', marginTop: '2px' }}>
+                  {currentUser.rollNumber}
+                </div>
               </div>
             </div>
           </div>
-
-          {/* Pass Footer Action */}
-          <div style={{
-            backgroundColor: 'var(--bg-card-subtle)',
-            padding: '14px 28px',
-            borderTop: '1px solid var(--border-subtle)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between'
-          }}>
-            <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
-              Need to register a new vehicle or update pass validity?
-            </div>
-            <button
-              onClick={onNavigateToSettings}
-              style={{
-                backgroundColor: 'var(--accent-primary)',
-                color: 'var(--accent-primary-text)',
-                border: 'none',
-                borderRadius: '8px',
-                padding: '8px 16px',
-                fontSize: '12px',
-                fontWeight: 700,
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
-                cursor: 'pointer'
-              }}
-            >
-              <Edit3 size={14} />
-              <span>Apply / Update Vehicle Pass</span>
-            </button>
+        ) : recentEntriesList.length === 0 ? (
+          <div style={{ padding: '56px 24px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px' }}>
+            <Clock size={30} style={{ opacity: 0.4, marginBottom: '10px' }} />
+            <div style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-main)' }}>No ingress logs yet</div>
+            <div style={{ marginTop: '4px' }}>Entries for your registered vehicles will appear here automatically.</div>
           </div>
-        </div>
-      )}
-
-      {/* =========================================================
-          TAB 4: RECENT INGRESS GATE LOG
-         ========================================================= */}
-      {activeSection === 'history' && (
-        <div style={{
-          backgroundColor: 'var(--bg-card)',
-          borderRadius: '18px',
-          border: '1px solid var(--border-subtle)',
-          padding: '24px',
-          boxShadow: 'var(--shadow-elevated)'
-        }}>
-          <h3 style={{ fontSize: '17px', fontWeight: 800, color: 'var(--text-main)', margin: '0 0 4px 0', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Clock size={18} color="#3b82f6" />
-            <span>Recent Personal Gate Ingress Logs</span>
-          </h3>
-          <p style={{ fontSize: '12px', color: 'var(--text-secondary)', margin: '0 0 18px 0' }}>
-            Audit trail of your recent entries into the campus gates with verification speed and checkpoint details.
-          </p>
-
+        ) : (
           <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '12px' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
               <thead>
-                <tr style={{ borderBottom: '1px solid var(--border-subtle)', color: 'var(--text-muted)' }}>
-                  <th style={{ padding: '10px 14px' }}>Time & Date</th>
-                  <th style={{ padding: '10px 14px' }}>Gate Checkpoint</th>
-                  <th style={{ padding: '10px 14px' }}>Vehicle Plate</th>
-                  <th style={{ padding: '10px 14px' }}>Verification Method</th>
-                  <th style={{ padding: '10px 14px' }}>Barrier Response</th>
-                  <th style={{ padding: '10px 14px' }}>Status</th>
+                <tr style={{ borderBottom: '1px solid var(--border-subtle)' }}>
+                  {['Plate', 'Gate', 'Status', 'Timestamp'].map((h) => (
+                    <th key={h} style={{
+                      padding: '12px 24px',
+                      fontSize: '11px',
+                      fontWeight: 600,
+                      letterSpacing: '0.06em',
+                      textTransform: 'uppercase',
+                      color: 'var(--text-muted)'
+                    }}>
+                      {h}
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
-                {recentEntriesList.map((entry) => (
-                  <tr key={entry.id} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
-                    <td style={{ padding: '12px 14px', fontWeight: 700, color: 'var(--text-main)' }}>
-                      {entry.timestamp}
+                {recentEntriesList.map((e) => (
+                  <tr key={e.id} style={{ borderBottom: '1px solid var(--border-subtle)' }}>
+                    <td style={{ padding: '14px 24px', fontFamily: 'var(--font-mono)', fontWeight: 700, fontSize: '13px', color: 'var(--text-main)' }}>
+                      {e.plate}
                     </td>
-                    <td style={{ padding: '12px 14px', color: 'var(--text-secondary)' }}>
-                      {entry.gate}
+                    <td style={{ padding: '14px 24px', fontSize: '13px', color: 'var(--text-secondary)' }}>
+                      {e.gate}
                     </td>
-                    <td style={{ padding: '12px 14px' }}>
-                      <span className="plate-number" style={{ fontSize: '12px', fontWeight: 800, color: 'var(--accent-primary)' }}>
-                        {entry.plate}
-                      </span>
+                    <td style={{ padding: '14px 24px', fontSize: '11px', fontWeight: 700, color: e.status === 'AUTHORIZED' ? '#10b981' : '#f59e0b' }}>
+                      {e.status}
                     </td>
-                    <td style={{ padding: '12px 14px', color: 'var(--text-secondary)' }}>
-                      {entry.verification_method}
-                    </td>
-                    <td style={{ padding: '12px 14px' }}>
-                      <span style={{ color: 'var(--color-emerald)', fontWeight: 700 }}>
-                        {entry.barrier_status} ({entry.clearance_ms}ms)
-                      </span>
-                    </td>
-                    <td style={{ padding: '12px 14px' }}>
-                      <span style={{
-                        fontSize: '10px',
-                        fontWeight: 800,
-                        backgroundColor: 'rgba(16, 185, 129, 0.12)',
-                        color: 'var(--color-emerald)',
-                        padding: '3px 8px',
-                        borderRadius: '6px'
-                      }}>
-                        {entry.status}
-                      </span>
+                    <td style={{ padding: '14px 24px', fontSize: '12px', color: 'var(--text-muted)', fontVariantNumeric: 'tabular-nums' }}>
+                      {e.timestamp}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }
