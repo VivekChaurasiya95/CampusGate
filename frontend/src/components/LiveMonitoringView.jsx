@@ -193,40 +193,45 @@ export default function LiveMonitoringView({
   }, []);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '22px' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
       {/* Header Bar */}
       <div style={{
         display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between'
+        alignItems: 'flex-end',
+        justifyContent: 'space-between',
+        flexWrap: 'wrap',
+        gap: '16px'
       }}>
         <div>
-          <h2 style={{ fontSize: '22px', fontWeight: 700, color: 'var(--text-main)', margin: 0 }}>
-            Live Monitoring & Camera Topology Hub
+          <h2 style={{ fontSize: '24px', fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--text-main)', margin: 0 }}>
+            Cameras
           </h2>
-          <p style={{ fontSize: '13px', color: 'var(--text-muted)', marginTop: '2px' }}>
-            Multi-camera RTSP surveillance, virtual line-crossing gates, and geometric handoff reconciliation
+          <p style={{ fontSize: '13px', color: 'var(--text-muted)', marginTop: '6px' }}>
+            Live RTSP camera wall, virtual entry gates, and cross-camera handoff monitoring.
           </p>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
           {/* Sub-view toggle */}
           <div style={{
             display: 'flex',
             backgroundColor: 'var(--bg-card)',
-            padding: '3px',
-            borderRadius: '8px',
-            border: '1px solid var(--border-subtle)'
+            padding: '4px',
+            borderRadius: '10px',
+            border: '1px solid var(--border-subtle)',
+            boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.03)'
           }}>
             <button
               onClick={() => setSubView('ALL')}
               style={{
                 padding: '6px 12px',
-                borderRadius: '6px',
-                fontSize: '11px',
+                borderRadius: '7px',
+                border: 'none',
+                fontSize: '12px',
                 fontWeight: 600,
-                backgroundColor: subView === 'ALL' ? '#1e293b' : 'transparent',
-                color: subView === 'ALL' ? '#38bdf8' : '#94a3b8'
+                cursor: 'pointer',
+                backgroundColor: subView === 'ALL' ? 'var(--bg-card-hover)' : 'transparent',
+                color: subView === 'ALL' ? 'var(--text-main)' : 'var(--text-secondary)'
               }}
             >
               Unified Control

@@ -149,16 +149,17 @@ export default function GuardStationView({
   const isAuthorized = activeDetection?.status === 'AUTHORIZED';
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', minWidth: 0 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '24px', minWidth: 0 }}>
       {/* Top Console Bar */}
       <div style={{
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
         backgroundColor: 'var(--bg-card)',
-        padding: '14px 20px',
-        borderRadius: '14px',
+        padding: '16px 22px',
+        borderRadius: '16px',
         border: '1px solid var(--border-subtle)',
+        boxShadow: '0 8px 28px rgba(0, 0, 0, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.04)',
         flexWrap: 'wrap',
         gap: '12px'
       }}>

@@ -187,15 +187,16 @@ export default function InfrastructureView({
             onClick={fetchTelemetry}
             disabled={loadingTelemetry}
             style={{
-              display: 'flex',
+              display: 'inline-flex',
               alignItems: 'center',
-              gap: '6px',
+              gap: '7px',
               backgroundColor: 'var(--bg-card)',
               color: 'var(--text-main)',
-              border: '1px solid var(--border-subtle)',
+              border: '1px solid var(--border-medium)',
+              boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.04)',
               borderRadius: '10px',
-              padding: '9px 14px',
-              fontSize: '13px',
+              padding: '9px 15px',
+              fontSize: '12px',
               fontWeight: 600,
               cursor: loadingTelemetry ? 'wait' : 'pointer'
             }}
@@ -203,28 +204,6 @@ export default function InfrastructureView({
             <RefreshCw size={14} className={loadingTelemetry ? 'animate-spin' : ''} />
             <span>Refresh Telemetry</span>
           </button>
-
-          {onLoadDemoCameras && cameras.length === 0 && (
-            <button
-              onClick={onLoadDemoCameras}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                backgroundColor: 'var(--bg-card-subtle)',
-                color: 'var(--accent-primary)',
-                border: '1px solid var(--border-medium)',
-                borderRadius: '10px',
-                padding: '9px 16px',
-                fontSize: '13px',
-                fontWeight: 600,
-                cursor: 'pointer'
-              }}
-            >
-              <Sparkles size={15} />
-              <span>Load Default Gate Nodes</span>
-            </button>
-          )}
 
           <button
             onClick={onAddCameraClick}

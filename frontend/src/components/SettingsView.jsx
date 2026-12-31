@@ -169,8 +169,8 @@ export default function SettingsView({
       <div style={{
         display: 'flex',
         flexDirection: 'column',
-        gap: '20px',
-        maxWidth: '820px',
+        gap: '24px',
+        maxWidth: '860px',
         margin: '0 auto'
       }}>
         {/* Top Header & Back Navigation to QR */}
@@ -178,22 +178,23 @@ export default function SettingsView({
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          paddingBottom: '14px',
+          paddingBottom: '16px',
           borderBottom: '1px solid var(--border-subtle)'
         }}>
           <button
             onClick={() => (isPublicPortal && onBackToHome ? onBackToHome() : setCurrentView('overview'))}
             style={{
-              display: 'flex',
+              display: 'inline-flex',
               alignItems: 'center',
               gap: '8px',
               backgroundColor: 'var(--bg-card)',
               color: 'var(--text-main)',
-              border: '1px solid var(--border-subtle)',
-              borderRadius: '8px',
+              border: '1px solid var(--border-medium)',
+              boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.04)',
+              borderRadius: '10px',
               padding: '8px 14px',
               fontSize: '12px',
-              fontWeight: 700,
+              fontWeight: 600,
               cursor: 'pointer'
             }}
           >
