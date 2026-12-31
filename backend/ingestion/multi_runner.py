@@ -140,16 +140,32 @@ class MultiCameraSupervisor:
 
 
 if __name__ == "__main__":
+    import os
     logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] [SUPERVISOR]: %(message)s")
-    supervisor = MultiCameraSupervisor()
+    mode = os.getenv("MULTI_RUNNER_MODE", "shared").lower()
+    target_fps = float(os.getenv("WORKER_TARGET_FPS", "3.0"))
 
-    def handle_signal(sig, frame):
-        logger.info("Shutdown signal received. Stopping all camera processes...")
-        supervisor.stop_all()
-        sys.exit(0)
+    if mode == "process":
+        supervisor = MultiCameraSupervisor(target_fps=target_fps)
 
-    signal.signal(signal.SIGINT, handle_signal)
-    signal.signal(signal.SIGTERM, handle_signal)
+        def handle_signal(sig, frame):
+            logger.info("Shutdown signal received. Stopping all camera processes...")
+            supervisor.stop_all()
+            sys.exit(0)
 
-    supervisor.run_all_active_cameras()
+        signal.signal(signal.SIGINT, handle_signal)
+        signal.signal(signal.SIGTERM, handle_signal)
+        supervisor.run_all_active_cameras()
+    else:
+        from backend.ingestion.camera_manager import CameraManager
+        manager = CameraManager(target_fps=target_fps, event_callback=_publish_worker_event)
+
+        def handle_signal(sig, frame):
+            logger.info("Shutdown signal received. Stopping CameraManager...")
+            manager.stop_all()
+            sys.exit(0)
+
+        signal.signal(signal.SIGINT, handle_signal)
+        signal.signal(signal.SIGTERM, handle_signal)
+        manager.run()
 

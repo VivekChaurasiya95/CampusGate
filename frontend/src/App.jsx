@@ -507,10 +507,6 @@ export default function App() {
                   onSelectEntry={(entry) => setSelectedVehicle(entry)}
                   onNavigateTab={(tab) => setActiveTab(tab)}
                   onAddCameraClick={() => setIsAddCameraModalOpen(true)}
-                  onLoadDemoCameras={() => {
-                    setCameras(MOCK_CAMERAS);
-                    showToast('Demo cameras loaded!', 'success');
-                  }}
                 />
               )}
               {activeTab === 'guard_console' && (
@@ -533,6 +529,7 @@ export default function App() {
                 <EventsView
                   events={securityEvents}
                   recentEntries={recentEntries}
+                  cameras={cameras}
                   onResolveEvent={handleResolveEvent}
                 />
               )}
@@ -556,10 +553,6 @@ export default function App() {
                     } catch (err) {
                       showToast(err.message || 'Failed to delete camera from backend', 'alert');
                     }
-                  }}
-                  onLoadDemoCameras={() => {
-                    setCameras(MOCK_CAMERAS);
-                    showToast('Demo cameras loaded!', 'success');
                   }}
                   onSelectVehicle={(v) => setSelectedVehicle(v)}
                 />

@@ -69,22 +69,22 @@ export default function Sidebar({
   // 3. GUARD OPERATIONS (Gate Security)
   // =========================================================================
   const guardItems = [
-    { id: 'guard_console', label: 'Gate Ingress Console', icon: ShieldCheck, badge: 'LIVE' },
-    { id: 'events', label: 'Security & Visitor Desk', icon: ShieldAlert, alertCount: stats?.activeAlerts || 0 },
-    { id: 'overview', label: 'Campus Ingress Overview', icon: Activity }
+    { id: 'guard_console', label: 'Guard Desk', icon: ShieldCheck, badge: 'LIVE' },
+    { id: 'events', label: 'Alerts', icon: ShieldAlert, alertCount: stats?.activeAlerts || 0 },
+    { id: 'overview', label: 'Overview', icon: Activity }
   ];
 
   // =========================================================================
   // 4. ADMIN SYSTEM GOVERNANCE (Administrative)
   // =========================================================================
   const adminItems = [
-    { id: 'overview', label: 'Campus Overview & Ingress', icon: Activity },
-    { id: 'guard_console', label: 'Gate Ingress Console', icon: ShieldCheck, badge: 'LIVE' },
-    { id: 'live', label: 'CCTV Matrix & Nodes', icon: Video, badge: 'CCTV' },
-    { id: 'roster', label: 'Campus Fleet & Roster', icon: Users, count: stats?.totalRegistered ?? 0 },
-    { id: 'events', label: 'Security & Alerts', icon: ShieldAlert, alertCount: stats?.activeAlerts || 0 },
-    { id: 'analytics', label: 'Campus Flow Analytics', icon: BarChart3 },
-    { id: 'settings', label: 'Infrastructure & Nodes', icon: Settings }
+    { id: 'overview', label: 'Overview', icon: Activity },
+    { id: 'guard_console', label: 'Guard Desk', icon: ShieldCheck, badge: 'LIVE' },
+    { id: 'live', label: 'Cameras', icon: Video, badge: 'LIVE' },
+    { id: 'roster', label: 'Vehicles', icon: Users, count: stats?.totalRegistered ?? 0 },
+    { id: 'events', label: 'Alerts', icon: ShieldAlert, alertCount: stats?.activeAlerts || 0 },
+    { id: 'analytics', label: 'Analytics', icon: BarChart3 },
+    { id: 'settings', label: 'Settings', icon: Settings }
   ];
 
   const isSuper = currentUser?.is_superadmin || ['24cd10ar15@mitsgwl.ac.in', 'vivekchaurasiya943@gmail.com', 'sarveshsingh8462@gmail.com', 'arin.gupta@mits.ac.in'].includes(currentUser?.email?.toLowerCase());
