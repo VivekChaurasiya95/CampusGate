@@ -370,9 +370,9 @@ export default function DashboardView({
             No vehicle entries recorded yet. Detections will appear here live.
           </div>
         ) : (
-          <div style={{ overflowX: 'auto' }}>
+          <div style={{ overflowX: 'auto', overflowY: 'auto', maxHeight: '380px' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-              <thead>
+              <thead style={{ position: 'sticky', top: 0, zIndex: 2, backgroundColor: 'var(--bg-card)' }}>
                 <tr style={{ borderBottom: '1px solid var(--border-subtle)' }}>
                   {['Plate', 'Camera', 'Status', 'Observed'].map((col) => (
                     <th key={col} style={{

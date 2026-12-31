@@ -188,10 +188,12 @@ export default function UsersView() {
         backgroundColor: 'var(--bg-card)',
         borderRadius: '14px',
         border: '1px solid var(--border-subtle)',
-        overflow: 'hidden'
+        overflowX: 'auto',
+        overflowY: 'auto',
+        maxHeight: '520px'
       }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-          <thead>
+          <thead style={{ position: 'sticky', top: 0, zIndex: 2, backgroundColor: 'var(--bg-card-subtle)' }}>
             <tr style={{
               borderBottom: '1px solid var(--border-subtle)',
               backgroundColor: 'var(--bg-card-subtle)'

@@ -772,13 +772,14 @@ export default function VehiclesView({
             borderRadius: '14px',
             border: '1px solid var(--border-subtle)',
             overflowX: 'auto',
-            overflowY: 'hidden',
+            overflowY: 'auto',
+            maxHeight: '520px',
             boxShadow: 'var(--shadow-card)',
             WebkitOverflowScrolling: 'touch'
           }}
         >
           <table style={{ width: '100%', minWidth: '1280px', borderCollapse: 'collapse', textAlign: 'left' }}>
-            <thead>
+            <thead style={{ position: 'sticky', top: 0, zIndex: 2, backgroundColor: 'var(--bg-surface)' }}>
               <tr style={{
                 borderBottom: '1px solid var(--border-subtle)',
                 backgroundColor: 'var(--bg-surface)'

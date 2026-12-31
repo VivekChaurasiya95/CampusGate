@@ -377,13 +377,11 @@ export default function Sidebar({
         gap: isCollapsed ? '12px' : '16px'
       }}>
         {/* =========================================================
-            1. DEVELOPER DIRECTORY (Strictly for Admins / Developers)
+            1. DEVELOPER DIRECTORY (Visible to all users)
            ========================================================= */}
-        {(isSuper || role === 'admin') && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-            {renderNavButton(universalDeveloper)}
-          </div>
-        )}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+          {renderNavButton(universalDeveloper)}
+        </div>
 
         {/* =========================================================
             2. ROLE SPECIFIC OPERATIONS

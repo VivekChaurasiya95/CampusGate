@@ -449,9 +449,9 @@ export default function UserProfileView({
             <div style={{ marginTop: '4px' }}>Entries for your registered vehicles will appear here automatically.</div>
           </div>
         ) : (
-          <div style={{ overflowX: 'auto' }}>
+          <div style={{ overflowX: 'auto', overflowY: 'auto', maxHeight: '380px' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-              <thead>
+              <thead style={{ position: 'sticky', top: 0, zIndex: 2, backgroundColor: 'var(--bg-card)' }}>
                 <tr style={{ borderBottom: '1px solid var(--border-subtle)' }}>
                   {['Plate', 'Gate', 'Status', 'Timestamp'].map((h) => (
                     <th key={h} style={{

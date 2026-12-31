@@ -177,8 +177,8 @@ export default function Header({
 
       {/* Right Actions: Authenticated Profile & Role Extras Indicator */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-        {/* Real-time Ingress Simulation Trigger - Admin / Dev only */}
-        {(isSuper || role === 'admin') && (
+        {/* Real-time Ingress Simulation Trigger - Developers / Superadmins only */}
+        {isSuper && (
           <button
             onClick={onTriggerSimulation}
             title="Simulate Vehicle Arrival (Auto OCR Latch)"

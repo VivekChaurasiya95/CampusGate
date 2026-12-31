@@ -489,7 +489,7 @@ export default function App() {
             />
           )}
 
-          {activeTab === 'developer' && (currentUser?.is_superadmin || currentUser?.role === 'admin') && (
+          {activeTab === 'developer' && (
             <DeveloperView />
           )}
 
