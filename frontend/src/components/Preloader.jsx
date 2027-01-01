@@ -3,11 +3,24 @@ import React, { useEffect, useState } from 'react';
 const Preloader = () => {
   const [fading, setFading] = useState(false);
   const [done, setDone] = useState(false);
+  const [isDark, setIsDark] = useState(() => {
+    if (typeof document === 'undefined') return true;
+    return document.documentElement.getAttribute('data-theme') !== 'light';
+  });
 
   useEffect(() => {
+    const syncTheme = () => {
+      setIsDark(document.documentElement.getAttribute('data-theme') !== 'light');
+    };
+    syncTheme();
+
+    const observer = new MutationObserver(syncTheme);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
     const fadeTimer = setTimeout(() => setFading(true), 2600);
     const doneTimer = setTimeout(() => setDone(true), 3160);
     return () => {
+      observer.disconnect();
       clearTimeout(fadeTimer);
       clearTimeout(doneTimer);
     };
@@ -23,7 +36,7 @@ const Preloader = () => {
     >
       <div className="cg-lockup">
         <img
-          src="/campusgate-icon.png"
+          src={isDark ? '/campusgate-mark-dark.png' : '/campusgate-mark-light.png'}
           alt=""
           className="cg-lockup__icon"
         />
@@ -43,7 +56,7 @@ const Preloader = () => {
           display: flex;
           align-items: center;
           justify-content: center;
-          background: radial-gradient(circle at 50% 45%, #111827 0%, #09090b 65%);
+          background-color: var(--bg-base);
           opacity: 1;
           transition: opacity 550ms cubic-bezier(0.22, 1, 0.36, 1), visibility 550ms;
           pointer-events: all;
@@ -60,17 +73,17 @@ const Preloader = () => {
           gap: 14px;
         }
 
-        /* Step 1: Icon fades in centered; Step 2: container expands & icon slides left */
         .cg-lockup__icon {
           width: 48px;
           height: 48px;
-          border-radius: 12px;
-          object-fit: cover;
+          object-fit: contain;
           display: block;
           flex-shrink: 0;
           position: relative;
           z-index: 2;
-          box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.08);
+          background: transparent;
+          border: none;
+          box-shadow: none;
           opacity: 0;
           transform: translateX(0) scale(0.84);
           animation: cg-icon-enter 650ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
@@ -87,7 +100,7 @@ const Preloader = () => {
         .cg-lockup__word {
           display: inline-block;
           white-space: nowrap;
-          font-family: 'Outfit', system-ui, -apple-system, sans-serif;
+          font-family: var(--font-main, 'Outfit', system-ui, sans-serif);
           font-size: 30px;
           font-weight: 700;
           letter-spacing: -0.025em;
@@ -98,10 +111,11 @@ const Preloader = () => {
         }
 
         .cg-word-campus {
-          color: #f8fafc;
+          color: var(--text-main);
         }
         .cg-word-gate {
-          color: #3b82f6;
+          color: var(--text-muted);
+          font-weight: 600;
         }
 
         @keyframes cg-icon-enter {
@@ -129,7 +143,7 @@ const Preloader = () => {
 
         @keyframes cg-text-slide {
           from {
-            transform: translateX(-20px);
+            transform: translateX(-24px);
           }
           to {
             transform: translateX(0);
@@ -143,7 +157,6 @@ const Preloader = () => {
           .cg-lockup__icon {
             width: 40px;
             height: 40px;
-            border-radius: 10px;
           }
           .cg-lockup__word {
             font-size: 25px;
