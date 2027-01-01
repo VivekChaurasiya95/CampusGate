@@ -542,6 +542,16 @@ export default function App() {
                   recentEntries={recentEntries}
                   cameras={cameras}
                   onResolveEvent={handleResolveEvent}
+                  isAdmin={isAdmin}
+                  onLogsDeleted={async () => {
+                    const [entries, summary] = await Promise.all([
+                      getEntries(50),
+                      getEntriesSummary()
+                    ]);
+                    setRecentEntries(Array.isArray(entries) ? entries : []);
+                    if (summary) setStats(summary);
+                    showToast('Selected date logs deleted.', 'success');
+                  }}
                 />
               )}
             </>

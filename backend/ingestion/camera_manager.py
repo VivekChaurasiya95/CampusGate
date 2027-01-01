@@ -146,6 +146,7 @@ class CameraNode:
         self.next_connect_attempt = 0.0
         self.backoff_seconds = 2.0
         self.line_calibrated_dims = (0, 0)
+        self.recent_plates: List[Dict[str, Any]] = []
 
     def ensure_grabber(self) -> bool:
         """Opens or reconnects the camera grabber with exponential backoff."""
@@ -236,12 +237,45 @@ class CameraNode:
                 results = tracker.process_snapshot(snapshot)
             if results.get("plates"):
                 self.last_detection_at = time.time()
+            self._publish_live_detections(results)
             self.last_error = None
             return results
         except Exception as exc:
             self.last_error = str(exc)
             logger.warning(f"[CameraNode:{self.camera_id}] Scan error: {exc}")
             return None
+
+    def _publish_live_detections(self, results: Dict[str, Any]) -> None:
+        """Publishes live detections to Redis so the backend API & Guard Desk see real-time plates."""
+        plates = results.get("plates") or []
+        now_label = datetime.now(timezone.utc).strftime("%H:%M:%S")
+        for p in plates:
+            text = (p.get("resolved") or p.get("plate") or p.get("raw_ocr") or "").strip().upper()
+            if not text or len(text) < 4:
+                continue
+            conf = round(float(p.get("ocr_conf") or p.get("conf") or 0.0), 3)
+            # Deduplicate recent list keeping most recent at index 0
+            self.recent_plates = [r for r in self.recent_plates if r.get("plate") != text]
+            self.recent_plates.insert(0, {
+                "plate": text,
+                "resolved": text,
+                "conf": conf,
+                "valid": bool(p.get("is_valid_format", False)),
+                "seen_at": now_label,
+            })
+        self.recent_plates = self.recent_plates[:15]
+
+        payload = {
+            "camera_id": self.camera_id,
+            "vehicles": results.get("vehicles") or [],
+            "plates": plates,
+            "recent_plates": self.recent_plates,
+            "updated_at": time.time(),
+        }
+        try:
+            cache.set_json(f"cache:camera_detections:{self.camera_id}", payload, ttl_seconds=20)
+        except Exception as exc:
+            logger.debug(f"[CameraNode:{self.camera_id}] Redis detections publish skipped: {exc}")
 
 
 class CameraManager:
@@ -360,7 +394,7 @@ class CameraManager:
                         })
 
             for event in results.get("events", []):
-                if event["event_type"] == "ENTRY_CROSSED" and str(camera.physical_role or "").upper() in ("ENTRY", "ENTRY_GATE"):
+                if event["event_type"] == "ENTRY_CROSSED":
                     plate = event.get("plate")
                     plate_conf = float(event.get("plate_conf") or 0.0)
                     is_valid = event.get("is_valid_format", False)

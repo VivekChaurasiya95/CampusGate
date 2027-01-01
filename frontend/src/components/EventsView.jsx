@@ -9,17 +9,25 @@ import {
   Camera,
   X,
   Layers,
-  ShieldCheck
+  ShieldCheck,
+  Calendar,
+  Trash2
 } from 'lucide-react';
+import { deleteEntriesByDate } from '../services/api';
 
 export default function EventsView({
   events = [],
   recentEntries = [],
   cameras = [],
-  onResolveEvent
+  onResolveEvent,
+  isAdmin = false,
+  onLogsDeleted
 }) {
   const [activeTab, setActiveTab] = useState('ACTION'); // 'ACTION' | 'AUTHORIZED' | 'ALL'
   const [selectedCamera, setSelectedCamera] = useState('ALL');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [deleteState, setDeleteState] = useState({ busy: false, previewCount: null, error: '', message: '' });
   const [groupRepeats, setGroupRepeats] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedId, setSelectedId] = useState(null);
@@ -78,12 +86,16 @@ export default function EventsView({
 
   const filtered = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
+    const startMs = startDate ? new Date(`${startDate}T00:00:00`).getTime() : null;
+    const endMs = endDate ? new Date(`${endDate}T23:59:59.999`).getTime() : null;
     let list = records.filter((r) => {
       if (activeTab === 'ACTION' && !r.needsAction) return false;
       if (activeTab === 'AUTHORIZED' && !r.isAuthorized) return false;
       if (selectedCamera !== 'ALL' && r.camera_id !== selectedCamera && r.camera_name !== selectedCamera) {
         return false;
       }
+      if (startMs !== null && (!r.rawTime || r.rawTime < startMs)) return false;
+      if (endMs !== null && (!r.rawTime || r.rawTime > endMs)) return false;
       if (q) {
         const hit =
           r.plate_number.toLowerCase().includes(q) ||
@@ -112,7 +124,38 @@ export default function EventsView({
     }
 
     return list;
-  }, [records, activeTab, selectedCamera, searchTerm, groupRepeats]);
+  }, [records, activeTab, selectedCamera, startDate, endDate, searchTerm, groupRepeats]);
+
+  const handlePreviewDelete = async () => {
+    if (!startDate && !endDate) {
+      setDeleteState({ busy: false, previewCount: null, error: 'Pick a start or end date first.', message: '' });
+      return;
+    }
+    setDeleteState({ busy: true, previewCount: null, error: '', message: '' });
+    try {
+      const res = await deleteEntriesByDate({ startDate, endDate, dryRun: true });
+      setDeleteState({ busy: false, previewCount: res.matched_count ?? 0, error: '', message: '' });
+    } catch (err) {
+      setDeleteState({ busy: false, previewCount: null, error: err.message, message: '' });
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    setDeleteState((s) => ({ ...s, busy: true, error: '' }));
+    try {
+      const res = await deleteEntriesByDate({ startDate, endDate, dryRun: false });
+      setDeleteState({
+        busy: false,
+        previewCount: null,
+        error: '',
+        message: `Deleted ${res.deleted_count ?? 0} log entries.`
+      });
+      setSelectedId(null);
+      if (onLogsDeleted) onLogsDeleted();
+    } catch (err) {
+      setDeleteState({ busy: false, previewCount: null, error: err.message, message: '' });
+    }
+  };
 
   const selectedRecord = filtered.find((r) => r.id === selectedId) || records.find((r) => r.id === selectedId) || null;
 
@@ -353,7 +396,158 @@ export default function EventsView({
               ))}
             </select>
           </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+            <Calendar size={14} style={{ color: 'var(--text-muted)' }} />
+            <input
+              type="date"
+              value={startDate}
+              onChange={(e) => {
+                setStartDate(e.target.value);
+                setDeleteState({ busy: false, previewCount: null, error: '', message: '' });
+              }}
+              aria-label="From date"
+              title="From date"
+              style={{
+                height: '38px',
+                padding: '0 10px',
+                borderRadius: '10px',
+                border: '1px solid var(--border-subtle)',
+                backgroundColor: 'var(--bg-input)',
+                color: 'var(--text-main)',
+                fontSize: '12px'
+              }}
+            />
+            <span style={{ color: 'var(--text-muted)', fontSize: '12px' }}>–</span>
+            <input
+              type="date"
+              value={endDate}
+              onChange={(e) => {
+                setEndDate(e.target.value);
+                setDeleteState({ busy: false, previewCount: null, error: '', message: '' });
+              }}
+              aria-label="To date"
+              title="To date"
+              style={{
+                height: '38px',
+                padding: '0 10px',
+                borderRadius: '10px',
+                border: '1px solid var(--border-subtle)',
+                backgroundColor: 'var(--bg-input)',
+                color: 'var(--text-main)',
+                fontSize: '12px'
+              }}
+            />
+            {(startDate || endDate) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setStartDate('');
+                  setEndDate('');
+                  setDeleteState({ busy: false, previewCount: null, error: '', message: '' });
+                }}
+                style={{
+                  height: '38px',
+                  padding: '0 10px',
+                  borderRadius: '10px',
+                  border: '1px solid var(--border-subtle)',
+                  backgroundColor: 'transparent',
+                  color: 'var(--text-muted)',
+                  fontSize: '12px',
+                  cursor: 'pointer'
+                }}
+              >
+                Reset
+              </button>
+            )}
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={handlePreviewDelete}
+                disabled={deleteState.busy}
+                title="Preview and delete accumulated logs for selected dates"
+                style={{
+                  height: '38px',
+                  padding: '0 12px',
+                  borderRadius: '10px',
+                  border: '1px solid rgba(239, 68, 68, 0.3)',
+                  backgroundColor: 'rgba(239, 68, 68, 0.08)',
+                  color: '#ef4444',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  cursor: deleteState.busy ? 'wait' : 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px'
+                }}
+              >
+                <Trash2 size={13} />
+                <span>Clear Logs</span>
+              </button>
+            )}
+          </div>
         </div>
+
+        {(deleteState.previewCount !== null || deleteState.error || deleteState.message) && (
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '10px',
+            padding: '10px 20px',
+            borderBottom: '1px solid var(--border-subtle)',
+            backgroundColor: deleteState.error || deleteState.previewCount !== null ? 'rgba(239,68,68,0.06)' : 'rgba(16,185,129,0.08)',
+            fontSize: '12px',
+            color: deleteState.error ? '#ef4444' : (deleteState.previewCount !== null ? 'var(--text-main)' : '#10b981')
+          }}>
+            <span>
+              {deleteState.error
+                ? deleteState.error
+                : deleteState.message
+                  ? deleteState.message
+                  : deleteState.previewCount === 0
+                    ? 'No logs found in the selected date range.'
+                    : `Permanently delete ${deleteState.previewCount} log ${deleteState.previewCount === 1 ? 'entry' : 'entries'} (${startDate || 'beginning'} → ${endDate || 'today'})?`}
+            </span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              {deleteState.previewCount > 0 && (
+                <button
+                  type="button"
+                  onClick={handleConfirmDelete}
+                  disabled={deleteState.busy}
+                  style={{
+                    padding: '5px 12px',
+                    borderRadius: '7px',
+                    border: 'none',
+                    backgroundColor: '#ef4444',
+                    color: '#ffffff',
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    cursor: deleteState.busy ? 'wait' : 'pointer'
+                  }}
+                >
+                  {deleteState.busy ? 'Deleting...' : 'Confirm Delete'}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setDeleteState({ busy: false, previewCount: null, error: '', message: '' })}
+                style={{
+                  padding: '5px 10px',
+                  borderRadius: '7px',
+                  border: '1px solid var(--border-subtle)',
+                  backgroundColor: 'transparent',
+                  color: 'var(--text-secondary)',
+                  fontSize: '12px',
+                  cursor: 'pointer'
+                }}
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Clean Single-Line Table */}
         {filtered.length === 0 ? (

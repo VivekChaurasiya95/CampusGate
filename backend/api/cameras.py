@@ -265,7 +265,54 @@ def get_camera_detections(
     cam = db.query(Camera).filter(Camera.id == camera_id).first()
     if not cam:
         raise HTTPException(status_code=404, detail=f"Camera with ID '{camera_id}' not found")
-    return camera_stream_pool.get_camera_detections(camera_id)
+
+    in_mem = camera_stream_pool.get_camera_detections(camera_id)
+    if in_mem and (in_mem.get("plates") or in_mem.get("recent_plates")):
+        return in_mem
+
+    # In production, vision-worker runs separately and publishes live detections to Redis
+    try:
+        from backend.core.cache import cache
+        cached = cache.get_json(f"cache:camera_detections:{camera_id}")
+        if cached and isinstance(cached, dict):
+            return cached
+    except Exception:
+        pass
+
+    # Fallback: latest persisted PlateReading rows for this camera from PostgreSQL
+    try:
+        from backend.models.observation import PlateReading, VehicleObservation
+        rows = (
+            db.query(PlateReading, VehicleObservation)
+            .join(VehicleObservation, PlateReading.observation_id == VehicleObservation.id)
+            .filter(VehicleObservation.camera_id == camera_id)
+            .order_by(PlateReading.created_at.desc())
+            .limit(8)
+            .all()
+        )
+        recent = []
+        seen = set()
+        for reading, _obs in rows:
+            txt = (reading.normalized_text or reading.raw_text or "").strip().upper()
+            if not txt or len(txt) < 4 or txt in seen:
+                continue
+            seen.add(txt)
+            recent.append({
+                "plate": txt,
+                "resolved": txt,
+                "conf": round(float(reading.confidence or 0.0), 3),
+                "valid": bool(reading.is_valid_format),
+                "seen_at": reading.created_at.strftime("%H:%M:%S") if reading.created_at else "",
+            })
+        return {
+            "camera_id": camera_id,
+            "vehicles": [],
+            "plates": recent[:3],
+            "recent_plates": recent,
+            "source": "db_fallback",
+        }
+    except Exception:
+        return in_mem
 
 
 @router.get("/{camera_id}/frame")

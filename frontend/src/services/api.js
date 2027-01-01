@@ -715,6 +715,22 @@ export async function resolveEntryReview(entryId, decision = 'APPROVED', notes =
   return { entry_id: entryId, review_decision: decision };
 }
 
+export async function deleteEntriesByDate({ startDate = '', endDate = '', dryRun = false } = {}) {
+  const params = new URLSearchParams();
+  if (startDate) params.set('start_date', startDate);
+  if (endDate) params.set('end_date', endDate);
+  if (dryRun) params.set('dry_run', 'true');
+  const res = await fetch(`${API_BASE}/entries/by-date?${params.toString()}`, {
+    method: 'DELETE',
+    headers: getAuthHeaders()
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || `Failed to delete logs (HTTP ${res.status})`);
+  }
+  return await res.json();
+}
+
 // WebSocket Live Feed Connector
 export function connectLiveFeed(onMessage, onStatusChange) {
   const envWs = import.meta.env.VITE_WS_URL;

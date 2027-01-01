@@ -1,6 +1,6 @@
-python-interpreter-path = ".venv/Scripts/python.exe"
+python-interpreter-path = "D:/Project Work/Conda/envs/venv/python.exe"
 search-path = ["."]
-site-packages-path = [".venv/Lib/site-packages"]
+site-packages-path = ["D:/Project Work/Conda/envs/venv/Lib/site-packages"]
 skip-interpreter-query = true
-python-version = "3.13"
+python-version = "3.11"
 python-platform = "win32"

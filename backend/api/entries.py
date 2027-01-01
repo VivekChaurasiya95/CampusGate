@@ -365,3 +365,74 @@ def trigger_handoff_expiry(
     if expired_count > 0:
         cache.delete("cache:audit_summary")
     return {"status": "ok", "expired_handoffs_count": expired_count}
+
+
+@router.delete("/by-date")
+def delete_entries_by_date(
+    start_date: Optional[str] = Query(None, description="Inclusive start date (YYYY-MM-DD)"),
+    end_date: Optional[str] = Query(None, description="Inclusive end date (YYYY-MM-DD)"),
+    dry_run: bool = Query(False, description="When true, only returns how many entries match without deleting"),
+    db: Session = Depends(get_db),
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Admin-only cleanup endpoint to preview or delete accumulated entry logs by date range."""
+    role = (current_user.get("role") or "").lower()
+    if role != "admin" and not current_user.get("is_superadmin"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only administrators can delete accumulated entry logs.",
+        )
+
+    if not start_date and not end_date:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Provide at least start_date or end_date (YYYY-MM-DD).",
+        )
+
+    query = db.query(VehicleEntryEvent)
+    try:
+        if start_date:
+            start_dt = datetime.strptime(start_date.strip(), "%Y-%m-%d")
+            query = query.filter(VehicleEntryEvent.first_observed_at >= start_dt)
+        if end_date:
+            end_dt = datetime.strptime(end_date.strip(), "%Y-%m-%d") + timedelta(days=1)
+            query = query.filter(VehicleEntryEvent.first_observed_at < end_dt)
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid date format. Use YYYY-MM-DD.",
+        )
+
+    matched_ids = [row.id for row in query.all()]
+    matched_count = len(matched_ids)
+    if dry_run or matched_count == 0:
+        return {
+            "status": "ok",
+            "dry_run": dry_run,
+            "matched_count": matched_count,
+            "deleted_count": 0,
+            "start_date": start_date,
+            "end_date": end_date,
+        }
+
+    # Remove dependent handoff records first to avoid FK constraint violations
+    db.query(HandoffEvent).filter(
+        HandoffEvent.entry_event_id.in_(matched_ids)
+    ).delete(synchronize_session=False)
+
+    deleted_count = (
+        db.query(VehicleEntryEvent)
+        .filter(VehicleEntryEvent.id.in_(matched_ids))
+        .delete(synchronize_session=False)
+    )
+    db.commit()
+    cache.delete("cache:audit_summary")
+
+    return {
+        "status": "ok",
+        "dry_run": False,
+        "matched_count": matched_count,
+        "deleted_count": deleted_count,
+        "start_date": start_date,
+        "end_date": end_date,
+    }
