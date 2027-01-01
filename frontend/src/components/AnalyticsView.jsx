@@ -229,6 +229,9 @@ export default function AnalyticsView() {
   };
 
   const activeDonutData = breakdownMode === 'CATEGORIES' ? dataset.categories : auditBreakdown;
+  const hasFlowData = flowWithOccupancy.some((pt) => pt.ingress > 0 || pt.egress > 0 || pt.occupancy > 0);
+  const hasDonutData = activeDonutData.some((d) => Number(d.value) > 0);
+  const hasCorridorData = corridorAudits.length > 0;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
@@ -383,7 +386,26 @@ export default function AnalyticsView() {
             </p>
           </div>
 
-          <div style={{ width: '100%', height: 280 }}>
+          <div style={{ width: '100%', height: 225, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            {!hasFlowData ? (
+              <div style={{
+                width: '100%',
+                height: '100%',
+                borderRadius: '10px',
+                border: '1px dashed var(--border-subtle)',
+                backgroundColor: 'var(--bg-surface)',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '6px',
+                color: 'var(--text-muted)',
+                fontSize: '12px'
+              }}>
+                <span>No traffic recorded for <strong style={{ color: 'var(--text-main)' }}>{dataset.label}</strong></span>
+                <span style={{ fontSize: '11px' }}>Switch to <strong>7 Days</strong> or <strong>Monthly</strong> to inspect earlier events.</span>
+              </div>
+            ) : (
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={flowWithOccupancy} margin={{ top: 10, right: 12, left: -16, bottom: 0 }}>
                 <defs>
@@ -410,6 +432,7 @@ export default function AnalyticsView() {
                 <Area type="monotone" dataKey="occupancy" name="Inside Campus" stroke="#a1a1aa" strokeWidth={1.75} strokeDasharray="4 4" fillOpacity={1} fill="url(#colorOccupancy)" />
               </AreaChart>
             </ResponsiveContainer>
+            )}
           </div>
         </div>
 
@@ -470,15 +493,31 @@ export default function AnalyticsView() {
             {breakdownMode === 'CATEGORIES' ? 'Fleet composition breakdown' : 'Authorization & review split'}
           </p>
 
-          <div style={{ width: '100%', height: 200 }}>
+          <div style={{ width: '100%', height: 155, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            {!hasDonutData ? (
+              <div style={{
+                width: '100px',
+                height: '100px',
+                borderRadius: '50%',
+                border: '10px solid var(--border-subtle)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: '11px',
+                fontWeight: 600,
+                color: 'var(--text-muted)'
+              }}>
+                No data
+              </div>
+            ) : (
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
                   data={activeDonutData}
                   cx="50%"
                   cy="50%"
-                  innerRadius={52}
-                  outerRadius={80}
+                  innerRadius={48}
+                  outerRadius={70}
                   paddingAngle={4}
                   dataKey="value"
                 >
@@ -489,6 +528,7 @@ export default function AnalyticsView() {
                 <Tooltip />
               </PieChart>
             </ResponsiveContainer>
+            )}
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '7px', marginTop: 'auto' }}>
@@ -532,7 +572,23 @@ export default function AnalyticsView() {
             </p>
           </div>
 
-          <div style={{ width: '100%', height: 210 }}>
+          <div style={{ width: '100%', height: 170, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            {!hasCorridorData ? (
+              <div style={{
+                width: '100%',
+                height: '100%',
+                borderRadius: '10px',
+                border: '1px dashed var(--border-subtle)',
+                backgroundColor: 'var(--bg-surface)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: 'var(--text-muted)',
+                fontSize: '12px'
+              }}>
+                No corridor handoffs recorded yet.
+              </div>
+            ) : (
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={corridorAudits} margin={{ top: 8, right: 10, left: -12, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" />
@@ -544,6 +600,7 @@ export default function AnalyticsView() {
                 <Bar dataKey="actualSec" name="Actual (s)" fill="#3b82f6" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
+            )}
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', borderTop: '1px solid var(--border-subtle)', paddingTop: '6px' }}>
@@ -611,7 +668,11 @@ export default function AnalyticsView() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: 'auto', borderTop: '1px solid var(--border-subtle)', paddingTop: '14px' }}>
             <InsightBanner
               title="Peak Load Balancing"
-              body={`Peak surge at ${dataset.peakWindow} (${dataset.peakDetail}). Diverting 15–20% of two-wheelers to Gate 2 reduces queue delay.`}
+              body={
+                dataset.peakWindow && dataset.peakWindow !== 'No Traffic' && dataset.peakWindow !== '--'
+                  ? `Peak surge at ${dataset.peakWindow} (${dataset.peakDetail}). Diverting 15–20% of two-wheelers to Gate 2 reduces queue delay.`
+                  : 'No peak surge recorded in this window yet.'
+              }
               accent="#3b82f6"
             />
             <InsightBanner
