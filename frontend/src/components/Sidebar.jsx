@@ -50,7 +50,7 @@ export default function Sidebar({
     return () => observer.disconnect();
   }, []);
 
-  const logoSrc = isDark ? '/campusgate-mark-dark.png' : '/campusgate-mark-light.png';
+  const logoSrc = isDark ? '/campusgate-mark-dark.png?v=3' : '/campusgate-mark-light.png?v=3';
 
   const isControlled = typeof propIsCollapsed === 'boolean';
   const isCollapsed = isControlled ? propIsCollapsed : internalCollapsed;

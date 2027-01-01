@@ -36,7 +36,7 @@ const Preloader = () => {
     >
       <div className="cg-lockup">
         <img
-          src={isDark ? '/campusgate-mark-dark.png' : '/campusgate-mark-light.png'}
+          src={isDark ? '/campusgate-mark-dark.png?v=3' : '/campusgate-mark-light.png?v=3'}
           alt=""
           className="cg-lockup__icon"
         />

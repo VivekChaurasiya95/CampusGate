@@ -15,7 +15,8 @@ import {
   CheckCircle2,
   Scan,
   Sparkles,
-  Zap
+  Zap,
+  Trash2
 } from 'lucide-react';
 
 export default function SettingsView({
@@ -66,6 +67,20 @@ export default function SettingsView({
       setCurrentView(initialView);
     }
   }, [initialView]);
+
+  // Auto-select first vehicle once vehicles finish loading asynchronously
+  useEffect(() => {
+    if (!selectedPlate && vehicles.length > 0) {
+      const first = vehicles[0];
+      setSelectedPlate(first.plate_number || '');
+      setEditOwner(first.owner_name || '');
+      setEditRollNo(first.associated_person || '');
+      setEditDepartment(first.department || 'Computer Science');
+      setEditType(first.vehicle_type || 'Car');
+      setEditStatus(first.status || 'Active');
+      setEditValidTill(first.valid_till || '31 Dec 2026');
+    }
+  }, [vehicles, selectedPlate]);
 
   // Sync selected vehicle in Path 2
   const handleSelectPlate = (plate) => {
@@ -635,11 +650,15 @@ export default function SettingsView({
                     fontWeight: 700
                   }}
                 >
-                  {vehicles.map(v => (
-                    <option key={v.plate_number} value={v.plate_number}>
-                      {v.plate_number} — {v.owner_name} ({v.status})
-                    </option>
-                  ))}
+                  {vehicles.length === 0 ? (
+                    <option value="">No registered vehicles yet</option>
+                  ) : (
+                    vehicles.map(v => (
+                      <option key={v.plate_number} value={v.plate_number}>
+                        {v.plate_number} — {v.owner_name} ({v.status})
+                      </option>
+                    ))
+                  )}
                 </select>
               </div>
 

@@ -24,6 +24,7 @@ export default function GuardStationView({
   const [barrierStatus, setBarrierStatus] = useState('CLOSED');
   const [actionMessage, setActionMessage] = useState('');
   const [activeSubMode, setActiveSubMode] = useState('live'); // 'live' | 'qr_scan' | 'visitor_modal'
+  const [recentGateFilter, setRecentGateFilter] = useState('SELECTED'); // 'SELECTED' | 'ALL'
   const [streamError, setStreamError] = useState(false);
   const [lookupLoading, setLookupLoading] = useState(false);
   const [activeDetection, setActiveDetection] = useState(null);
@@ -220,6 +221,7 @@ export default function GuardStationView({
             onChange={(e) => {
               setSelectedCameraId(e.target.value);
               setStreamError(false);
+              setActiveDetection(null);
             }}
             style={{
               backgroundColor: 'var(--bg-card)',
@@ -313,6 +315,7 @@ export default function GuardStationView({
               </div>
             ) : selectedCamera && !streamError ? (
               <img
+                key={selectedCamera.id}
                 src={getCameraStreamUrl(selectedCamera.id)}
                 alt={selectedCamera.name}
                 onError={() => setStreamError(true)}
@@ -613,53 +616,167 @@ export default function GuardStationView({
         </div>
       </div>
 
-      {/* Recent Gate Activity */}
-      {recentEntries.length > 0 && (
-        <div style={{
-          backgroundColor: 'var(--bg-card)',
-          borderRadius: '14px',
-          border: '1px solid var(--border-subtle)',
-          padding: '16px 20px'
-        }}>
-          <div style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text-main)', marginBottom: '12px' }}>
-            Recent Gate Detections
-          </div>
-          <div style={{ display: 'flex', gap: '10px', overflowX: 'auto', paddingBottom: '4px' }}>
-            {recentEntries.slice(0, 6).map((entry, idx) => (
-              <button
-                key={entry.id || idx}
-                onClick={() => setActiveDetection({
-                  plate: entry.plate_number || 'UNKNOWN',
-                  owner: entry.owner_name || 'Registered Member',
-                  associated: entry.associated_person || 'Campus Record',
-                  type: entry.vehicle_type || 'Car',
-                  time: entry.first_seen_at ? new Date(entry.first_seen_at).toLocaleTimeString() : 'Recent',
-                  gate: entry.camera_name || 'Gate Camera',
-                  status: entry.entry_status || 'AUTHORIZED',
-                  confidence: entry.confidence ? `${Math.round(entry.confidence * 100)}%` : '--',
-                  reason: entry.review_reason || ''
+      {/* Recent Gate Activity — filtered by selected gate with quick All toggle */}
+      {(() => {
+        const entryMatchesGate = (entry) => {
+          if (!selectedCameraId) return true;
+          const entryCamId = entry.camera_id || entry.entry_camera_id || entry.source_camera_id;
+          const entryCamName = (entry.camera_name || entry.gate || '').toLowerCase();
+          const selectedName = (selectedCamera?.name || '').toLowerCase();
+          if (entryCamId && String(entryCamId) === String(selectedCameraId)) return true;
+          if (selectedName && entryCamName && entryCamName === selectedName) return true;
+          return false;
+        };
+
+        const filteredEntries = recentGateFilter === 'SELECTED'
+          ? recentEntries.filter(entryMatchesGate)
+          : recentEntries;
+
+        const resolveCameraForEntry = (entry) => {
+          const entryCamId = entry.camera_id || entry.entry_camera_id || entry.source_camera_id;
+          if (entryCamId) {
+            const byId = cameras.find((c) => String(c.id) === String(entryCamId));
+            if (byId) return byId;
+          }
+          const entryCamName = (entry.camera_name || entry.gate || '').toLowerCase();
+          if (entryCamName) {
+            return cameras.find((c) => (c.name || '').toLowerCase() === entryCamName) || null;
+          }
+          return null;
+        };
+
+        return recentEntries.length > 0 && (
+          <div style={{
+            backgroundColor: 'var(--bg-card)',
+            borderRadius: '14px',
+            border: '1px solid var(--border-subtle)',
+            padding: '16px 20px'
+          }}>
+            <div style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '10px',
+              marginBottom: '12px'
+            }}>
+              <div style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text-main)' }}>
+                Recent Gate Detections
+                <span style={{ fontWeight: 400, color: 'var(--text-muted)', fontSize: '12px', marginLeft: '8px' }}>
+                  {recentGateFilter === 'SELECTED' && selectedCamera
+                    ? `· ${selectedCamera.name} (${filteredEntries.length})`
+                    : `· All Gates (${filteredEntries.length})`}
+                </span>
+              </div>
+
+              <div style={{
+                display: 'inline-flex',
+                backgroundColor: 'var(--bg-surface)',
+                padding: '2px',
+                borderRadius: '8px',
+                border: '1px solid var(--border-subtle)'
+              }}>
+                <button
+                  type="button"
+                  onClick={() => setRecentGateFilter('SELECTED')}
+                  style={{
+                    padding: '4px 10px',
+                    borderRadius: '6px',
+                    border: 'none',
+                    fontSize: '11px',
+                    fontWeight: recentGateFilter === 'SELECTED' ? 600 : 500,
+                    cursor: 'pointer',
+                    backgroundColor: recentGateFilter === 'SELECTED' ? 'var(--bg-card)' : 'transparent',
+                    color: recentGateFilter === 'SELECTED' ? 'var(--text-main)' : 'var(--text-muted)'
+                  }}
+                >
+                  {selectedCamera ? selectedCamera.name : 'Current Gate'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRecentGateFilter('ALL')}
+                  style={{
+                    padding: '4px 10px',
+                    borderRadius: '6px',
+                    border: 'none',
+                    fontSize: '11px',
+                    fontWeight: recentGateFilter === 'ALL' ? 600 : 500,
+                    cursor: 'pointer',
+                    backgroundColor: recentGateFilter === 'ALL' ? 'var(--bg-card)' : 'transparent',
+                    color: recentGateFilter === 'ALL' ? 'var(--text-main)' : 'var(--text-muted)'
+                  }}
+                >
+                  All Gates
+                </button>
+              </div>
+            </div>
+
+            {filteredEntries.length === 0 ? (
+              <div style={{
+                padding: '16px',
+                borderRadius: '10px',
+                border: '1px dashed var(--border-subtle)',
+                backgroundColor: 'var(--bg-surface)',
+                fontSize: '12px',
+                color: 'var(--text-muted)',
+                textAlign: 'center'
+              }}>
+                No recent detections recorded for <strong style={{ color: 'var(--text-main)' }}>{selectedCamera?.name || 'this gate'}</strong> yet.
+              </div>
+            ) : (
+              <div style={{ display: 'flex', gap: '10px', overflowX: 'auto', paddingBottom: '4px' }}>
+                {filteredEntries.slice(0, 10).map((entry, idx) => {
+                  const matchedCam = resolveCameraForEntry(entry);
+                  return (
+                    <button
+                      key={entry.id || idx}
+                      onClick={() => {
+                        if (matchedCam && matchedCam.id !== selectedCameraId) {
+                          setSelectedCameraId(matchedCam.id);
+                          setStreamError(false);
+                        }
+                        setActiveDetection({
+                          plate: entry.plate_number || 'UNKNOWN',
+                          owner: entry.owner_name || 'Registered Member',
+                          associated: entry.associated_person || 'Campus Record',
+                          type: entry.vehicle_type || 'Car',
+                          time: entry.first_seen_at ? new Date(entry.first_seen_at).toLocaleTimeString() : 'Recent',
+                          gate: entry.camera_name || matchedCam?.name || 'Gate Camera',
+                          status: entry.entry_status || 'AUTHORIZED',
+                          confidence: entry.confidence ? `${Math.round(entry.confidence * 100)}%` : '--',
+                          reason: entry.review_reason || ''
+                        });
+                      }}
+                      style={{
+                        padding: '10px 14px',
+                        borderRadius: '10px',
+                        border: '1px solid var(--border-subtle)',
+                        backgroundColor: 'var(--bg-card-subtle)',
+                        textAlign: 'left',
+                        cursor: 'pointer',
+                        minWidth: '155px',
+                        flexShrink: 0
+                      }}
+                    >
+                      <div style={{ fontFamily: 'monospace', fontWeight: 800, fontSize: '13px', color: 'var(--text-main)' }}>
+                        {entry.plate_number || 'UNKNOWN'}
+                      </div>
+                      <div style={{ fontSize: '11px', color: entry.entry_status === 'AUTHORIZED' ? '#10b981' : '#f59e0b', fontWeight: 600, marginTop: '2px' }}>
+                        {entry.entry_status || 'OBSERVED'}
+                      </div>
+                      {recentGateFilter === 'ALL' && (
+                        <div style={{ fontSize: '10px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                          {entry.camera_name || matchedCam?.name || 'Gate'}
+                        </div>
+                      )}
+                    </button>
+                  );
                 })}
-                style={{
-                  padding: '10px 14px',
-                  borderRadius: '10px',
-                  border: '1px solid var(--border-subtle)',
-                  backgroundColor: 'var(--bg-card-subtle)',
-                  textAlign: 'left',
-                  cursor: 'pointer',
-                  minWidth: '150px'
-                }}
-              >
-                <div style={{ fontFamily: 'monospace', fontWeight: 800, fontSize: '13px', color: 'var(--text-main)' }}>
-                  {entry.plate_number || 'UNKNOWN'}
-                </div>
-                <div style={{ fontSize: '11px', color: entry.entry_status === 'AUTHORIZED' ? '#10b981' : '#f59e0b', fontWeight: 600, marginTop: '2px' }}>
-                  {entry.entry_status || 'OBSERVED'}
-                </div>
-              </button>
-            ))}
+              </div>
+            )}
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 }
