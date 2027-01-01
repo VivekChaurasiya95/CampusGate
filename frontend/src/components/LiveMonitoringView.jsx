@@ -216,51 +216,54 @@ export default function LiveMonitoringView({
           <div style={{
             display: 'flex',
             backgroundColor: 'var(--bg-card)',
-            padding: '4px',
-            borderRadius: '10px',
-            border: '1px solid var(--border-subtle)',
-            boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.03)'
+            padding: '3px',
+            borderRadius: '9px',
+            border: '1px solid var(--border-subtle)'
           }}>
             <button
               onClick={() => setSubView('ALL')}
               style={{
                 padding: '6px 12px',
-                borderRadius: '7px',
+                borderRadius: '6px',
                 border: 'none',
                 fontSize: '12px',
-                fontWeight: 600,
+                fontWeight: subView === 'ALL' ? 600 : 500,
                 cursor: 'pointer',
                 backgroundColor: subView === 'ALL' ? 'var(--bg-card-hover)' : 'transparent',
-                color: subView === 'ALL' ? 'var(--text-main)' : 'var(--text-secondary)'
+                color: subView === 'ALL' ? 'var(--text-main)' : 'var(--text-muted)'
               }}
             >
-              Unified Control
+              All
             </button>
             <button
               onClick={() => setSubView('CAMERAS')}
               style={{
                 padding: '6px 12px',
                 borderRadius: '6px',
-                fontSize: '11px',
-                fontWeight: 600,
-                backgroundColor: subView === 'CAMERAS' ? '#1e293b' : 'transparent',
-                color: subView === 'CAMERAS' ? '#38bdf8' : '#94a3b8'
+                border: 'none',
+                fontSize: '12px',
+                fontWeight: subView === 'CAMERAS' ? 600 : 500,
+                cursor: 'pointer',
+                backgroundColor: subView === 'CAMERAS' ? 'var(--bg-card-hover)' : 'transparent',
+                color: subView === 'CAMERAS' ? 'var(--text-main)' : 'var(--text-muted)'
               }}
             >
-              Cameras Matrix
+              Matrix
             </button>
             <button
               onClick={() => setSubView('TOPOLOGY')}
               style={{
                 padding: '6px 12px',
                 borderRadius: '6px',
-                fontSize: '11px',
-                fontWeight: 600,
-                backgroundColor: subView === 'TOPOLOGY' ? '#1e293b' : 'transparent',
-                color: subView === 'TOPOLOGY' ? '#38bdf8' : '#94a3b8'
+                border: 'none',
+                fontSize: '12px',
+                fontWeight: subView === 'TOPOLOGY' ? 600 : 500,
+                cursor: 'pointer',
+                backgroundColor: subView === 'TOPOLOGY' ? 'var(--bg-card-hover)' : 'transparent',
+                color: subView === 'TOPOLOGY' ? 'var(--text-main)' : 'var(--text-muted)'
               }}
             >
-              Topology & Tracking
+              Topology
             </button>
           </div>
 
@@ -270,19 +273,18 @@ export default function LiveMonitoringView({
               display: 'flex',
               alignItems: 'center',
               gap: '6px',
-              backgroundColor: isWebcamActive ? 'rgba(239, 68, 68, 0.15)' : 'rgba(16, 185, 129, 0.15)',
-              color: isWebcamActive ? '#f87171' : '#34d399',
-              border: `1px solid ${isWebcamActive ? 'rgba(239, 68, 68, 0.35)' : 'rgba(16, 185, 129, 0.35)'}`,
-              padding: '8px 14px',
-              borderRadius: '8px',
+              backgroundColor: isWebcamActive ? 'var(--color-crimson-bg)' : 'var(--bg-card)',
+              color: isWebcamActive ? 'var(--color-crimson)' : 'var(--text-main)',
+              border: `1px solid ${isWebcamActive ? 'var(--color-crimson-border)' : 'var(--border-medium)'}`,
+              padding: '7px 13px',
+              borderRadius: '9px',
               fontSize: '12px',
               fontWeight: 600,
-              cursor: 'pointer',
-              transition: 'all 0.2s'
+              cursor: 'pointer'
             }}
           >
-            <Camera size={15} />
-            <span>{isWebcamActive ? 'Stop Laptop Cam' : 'Test Laptop Cam'}</span>
+            <Camera size={14} />
+            <span>{isWebcamActive ? 'Stop Laptop Cam' : 'Laptop Cam'}</span>
           </button>
 
           <button
@@ -293,11 +295,11 @@ export default function LiveMonitoringView({
               gap: '6px',
               backgroundColor: 'var(--accent-primary)',
               color: 'var(--accent-primary-text)',
-              padding: '8px 14px',
-              borderRadius: '8px',
+              padding: '7px 14px',
+              borderRadius: '9px',
               fontSize: '12px',
               fontWeight: 600,
-              boxShadow: 'var(--shadow-elevated)'
+              cursor: 'pointer'
             }}
           >
             <Plus size={15} />
@@ -346,19 +348,19 @@ export default function LiveMonitoringView({
             justifyContent: 'space-between',
             marginBottom: '18px'
           }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <Video size={18} color="#3b82f6" />
-              <h3 style={{ fontSize: '16px', fontWeight: 700, color: 'var(--text-main)', margin: 0 }}>
-                Active Surveillance Feeds ({cameras.length + (isWebcamActive ? 1 : 0)})
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Video size={16} color="var(--text-secondary)" />
+              <h3 style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-main)', margin: 0 }}>
+                Live Feeds ({cameras.length + (isWebcamActive ? 1 : 0)})
               </h3>
             </div>
             {hasCameras ? (
-              <span style={{ fontSize: '12px', color: '#10b981', fontWeight: 600 }}>
-                ● {isWebcamActive ? 'Laptop Sensor & Feeds Healthy' : 'All Feeds Healthy (Bitrate: 4.2 Mbps Avg)'}
+              <span style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 500 }}>
+                ● {cameras.length + (isWebcamActive ? 1 : 0)} active stream{cameras.length + (isWebcamActive ? 1 : 0) === 1 ? '' : 's'}
               </span>
             ) : (
-              <span style={{ fontSize: '12px', color: '#f59e0b', fontWeight: 600 }}>
-                ○ No Cameras Configured
+              <span style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 500 }}>
+                ○ No cameras configured
               </span>
             )}
           </div>

@@ -152,34 +152,37 @@ export default function InfrastructureView({
 
   const activeStreamsCount = Object.values(telemetryMap).filter(t => t.stream_active).length;
 
+  const formatRoleLabel = (raw) => {
+    const map = {
+      ENTRY: 'Entry',
+      ENTRY_GATE: 'Entry',
+      EXIT: 'Exit',
+      EXIT_GATE: 'Exit',
+      PARKING_LOT: 'Parking',
+      INTERNAL_CORRIDOR: 'Corridor',
+      PERIMETER: 'Perimeter'
+    };
+    const key = String(raw || 'ENTRY').toUpperCase();
+    return map[key] || key.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+  };
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '22px' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
       {/* Top Header & Quick Action */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '14px' }}>
+      <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', flexWrap: 'wrap', gap: '14px' }}>
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <div style={{
-              width: '36px',
-              height: '36px',
-              borderRadius: '10px',
-              backgroundColor: 'rgba(59, 130, 246, 0.15)',
-              border: '1px solid rgba(59, 130, 246, 0.3)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: '#3b82f6'
-            }}>
-              <Server size={20} />
-            </div>
-            <div>
-              <h2 style={{ fontSize: '22px', fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>
-                Infrastructure &amp; Edge Nodes
-              </h2>
-              <p style={{ fontSize: '13px', color: 'var(--text-muted)', margin: 0 }}>
-                Hardware topology, RTSP/IP camera telemetry, latency diagnostics, and ANPR pipeline parameters
-              </p>
-            </div>
-          </div>
+          <h2 style={{
+            fontSize: '22px',
+            fontWeight: 700,
+            color: 'var(--text-main)',
+            margin: 0,
+            letterSpacing: '-0.02em'
+          }}>
+            Infrastructure
+          </h2>
+          <p style={{ fontSize: '13px', color: 'var(--text-muted)', margin: '4px 0 0' }}>
+            Camera nodes, stream health, and vision engine status.
+          </p>
         </div>
 
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
@@ -193,241 +196,164 @@ export default function InfrastructureView({
               backgroundColor: 'var(--bg-card)',
               color: 'var(--text-main)',
               border: '1px solid var(--border-medium)',
-              boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.04)',
-              borderRadius: '10px',
-              padding: '9px 15px',
+              borderRadius: '9px',
+              padding: '8px 14px',
               fontSize: '12px',
               fontWeight: 600,
               cursor: loadingTelemetry ? 'wait' : 'pointer'
             }}
           >
-            <RefreshCw size={14} className={loadingTelemetry ? 'animate-spin' : ''} />
-            <span>Refresh Telemetry</span>
+            <RefreshCw size={13} className={loadingTelemetry ? 'animate-spin' : ''} />
+            <span>Refresh</span>
           </button>
 
           <button
             onClick={onAddCameraClick}
             style={{
-              display: 'flex',
+              display: 'inline-flex',
               alignItems: 'center',
-              gap: '8px',
+              gap: '7px',
               backgroundColor: 'var(--accent-primary)',
               color: 'var(--accent-primary-text)',
               border: 'none',
-              borderRadius: '10px',
-              padding: '9px 16px',
-              fontSize: '13px',
-              fontWeight: 700,
-              cursor: 'pointer',
-              boxShadow: 'var(--shadow-elevated)'
+              borderRadius: '9px',
+              padding: '8px 15px',
+              fontSize: '12px',
+              fontWeight: 600,
+              cursor: 'pointer'
             }}
           >
-            <Plus size={16} />
-            <span>Configure Camera Node</span>
+            <Plus size={15} />
+            <span>Add Node</span>
           </button>
         </div>
       </div>
 
-      {/* Cluster Status Telemetry Row */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px' }}>
+      {/* Calm Monochrome KPI Strip */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px' }}>
         <div style={{
           backgroundColor: 'var(--bg-card)',
-          borderRadius: '14px',
-          padding: '16px 18px',
-          border: '1px solid var(--border-subtle)',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '14px'
+          borderRadius: '12px',
+          padding: '14px 18px',
+          border: '1px solid var(--border-subtle)'
         }}>
-          <div style={{
-            width: '44px',
-            height: '44px',
-            borderRadius: '10px',
-            backgroundColor: 'rgba(16, 185, 129, 0.12)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            color: '#10b981'
-          }}>
-            <Camera size={22} />
+          <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 500 }}>
+            Camera Nodes
           </div>
-          <div>
-            <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase' }}>
-              Active Camera Nodes
-            </div>
-            <div style={{ fontSize: '20px', fontWeight: 800, color: 'var(--text-main)', marginTop: '2px' }}>
-              {cameras.length} Ingestion Nodes
-            </div>
-            <div style={{ fontSize: '11px', color: '#10b981', fontWeight: 600 }}>
-              ● {activeStreamsCount} live grabber{activeStreamsCount === 1 ? '' : 's'} • {pipelineInfo ? `${pipelineInfo.total_topology_routes} routes` : 'synced'}
-            </div>
+          <div style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text-main)', marginTop: '4px', fontVariantNumeric: 'tabular-nums' }}>
+            {cameras.length} Active
+          </div>
+          <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
+            {activeStreamsCount} live · {pipelineInfo ? `${pipelineInfo.total_topology_routes} routes` : 'synced'}
           </div>
         </div>
 
         <div style={{
           backgroundColor: 'var(--bg-card)',
-          borderRadius: '14px',
-          padding: '16px 18px',
-          border: '1px solid var(--border-subtle)',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '14px'
+          borderRadius: '12px',
+          padding: '14px 18px',
+          border: '1px solid var(--border-subtle)'
         }}>
-          <div style={{
-            width: '44px',
-            height: '44px',
-            borderRadius: '10px',
-            backgroundColor: 'rgba(59, 130, 246, 0.12)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            color: '#3b82f6'
-          }}>
-            <Cpu size={22} />
+          <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 500 }}>
+            Vision Engine
           </div>
-          <div>
-            <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase' }}>
-              Edge Vision Engine
-            </div>
-            <div style={{ fontSize: '20px', fontWeight: 800, color: 'var(--text-main)', marginTop: '2px' }}>
-              YOLOv11 ({pipelineInfo?.weights_file || 'best.pt'})
-            </div>
-            <div style={{ fontSize: '11px', color: '#3b82f6', fontWeight: 600 }}>
-              {avgLatency ? `${avgLatency}ms Avg Probe Latency` : `Conf >= ${pipelineInfo?.detection_conf_threshold ?? 0.35}`}
-            </div>
+          <div style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text-main)', marginTop: '4px' }}>
+            YOLOv11
+          </div>
+          <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px', fontFamily: 'var(--font-mono)' }}>
+            {avgLatency ? `${avgLatency}ms avg probe` : `${pipelineInfo?.weights_file || 'best.pt'} · conf ≥ ${pipelineInfo?.detection_conf_threshold ?? 0.35}`}
           </div>
         </div>
 
         <div style={{
           backgroundColor: 'var(--bg-card)',
-          borderRadius: '14px',
-          padding: '16px 18px',
-          border: '1px solid var(--border-subtle)',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '14px'
+          borderRadius: '12px',
+          padding: '14px 18px',
+          border: '1px solid var(--border-subtle)'
         }}>
-          <div style={{
-            width: '44px',
-            height: '44px',
-            borderRadius: '10px',
-            backgroundColor: 'rgba(139, 92, 246, 0.12)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            color: '#8b5cf6'
-          }}>
-            <HardDrive size={22} />
+          <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 500 }}>
+            Database
           </div>
-          <div>
-            <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase' }}>
-              Ingress Ledger DB
-            </div>
-            <div style={{ fontSize: '20px', fontWeight: 800, color: 'var(--text-main)', marginTop: '2px' }}>
-              {pipelineInfo?.database_backend || 'SQLite / PostgreSQL'}
-            </div>
-            <div style={{ fontSize: '11px', color: '#10b981', fontWeight: 600 }}>
-              Crop TTL {pipelineInfo?.crop_retention_hours ?? 24}h • Env: {pipelineInfo?.environment || 'dev'}
-            </div>
+          <div style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text-main)', marginTop: '4px' }}>
+            {pipelineInfo?.database_backend || 'PostgreSQL'}
+          </div>
+          <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
+            {pipelineInfo?.crop_retention_hours ?? 24}h TTL · {pipelineInfo?.environment || 'production'}
           </div>
         </div>
 
         <div style={{
           backgroundColor: 'var(--bg-card)',
-          borderRadius: '14px',
-          padding: '16px 18px',
-          border: '1px solid var(--border-subtle)',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '14px'
+          borderRadius: '12px',
+          padding: '14px 18px',
+          border: '1px solid var(--border-subtle)'
         }}>
-          <div style={{
-            width: '44px',
-            height: '44px',
-            borderRadius: '10px',
-            backgroundColor: 'rgba(245, 158, 11, 0.12)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            color: '#f59e0b'
-          }}>
-            <Clock size={22} />
+          <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 500 }}>
+            Sweeper Loop
           </div>
-          <div>
-            <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600, textTransform: 'uppercase' }}>
-              Housekeeping Sweeper
-            </div>
-            <div style={{ fontSize: '20px', fontWeight: 800, color: 'var(--text-main)', marginTop: '2px' }}>
-              60s Daemon Loop
-            </div>
-            <div style={{ fontSize: '11px', color: '#10b981', fontWeight: 600 }}>
-              Autonomous Ingress Reconciliation
-            </div>
+          <div style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text-main)', marginTop: '4px', fontVariantNumeric: 'tabular-nums' }}>
+            60s
+          </div>
+          <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
+            Auto reconciliation
           </div>
         </div>
       </div>
 
-      {/* Main Table: Registered Surveillance & Ingestion Nodes */}
+      {/* Main Table: Camera Nodes */}
       <div style={{
         backgroundColor: 'var(--bg-card)',
-        borderRadius: '16px',
+        borderRadius: '14px',
         border: '1px solid var(--border-subtle)',
         overflow: 'hidden'
       }}>
         <div style={{
-          padding: '18px 22px',
+          padding: '14px 18px',
           borderBottom: '1px solid var(--border-subtle)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
           flexWrap: 'wrap',
-          gap: '12px'
+          gap: '10px'
         }}>
-          <div>
-            <h3 style={{ fontSize: '16px', fontWeight: 700, color: 'var(--text-main)', margin: 0 }}>
-              Connected Camera Nodes &amp; Video Ingestion Endpoints
-            </h3>
-            <p style={{ fontSize: '12px', color: 'var(--text-secondary)', margin: '2px 0 0' }}>
-              Click any node row to inspect stream latency, grabber health, ANPR thresholds, and topology links
-            </p>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            {cameras.length > 0 && (
-              <button
-                onClick={handlePingAll}
-                disabled={pingingAll}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  backgroundColor: 'var(--bg-card-subtle)',
-                  color: 'var(--text-main)',
-                  border: '1px solid var(--border-subtle)',
-                  borderRadius: '8px',
-                  padding: '6px 12px',
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  cursor: pingingAll ? 'wait' : 'pointer'
-                }}
-              >
-                {pingingAll ? <Loader2 size={13} className="animate-spin" /> : <Activity size={13} />}
-                <span>{pingingAll ? 'Probing All...' : 'Probe All Nodes'}</span>
-              </button>
-            )}
-            <span style={{ fontSize: '12px', color: 'var(--text-muted)', fontFamily: 'monospace' }}>
-              {avgLatency ? `Avg Latency: ${avgLatency}ms` : 'Click Ping to measure latency'}
+          <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-main)' }}>
+            Camera Nodes
+            <span style={{ fontWeight: 400, color: 'var(--text-muted)', marginLeft: '6px' }}>
+              · {cameras.length} registered{avgLatency ? ` · ${avgLatency}ms avg` : ''}
             </span>
           </div>
+          {cameras.length > 0 && (
+            <button
+              onClick={handlePingAll}
+              disabled={pingingAll}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                backgroundColor: 'var(--bg-surface)',
+                color: 'var(--text-main)',
+                border: '1px solid var(--border-subtle)',
+                borderRadius: '8px',
+                padding: '6px 12px',
+                fontSize: '12px',
+                fontWeight: 500,
+                cursor: pingingAll ? 'wait' : 'pointer'
+              }}
+            >
+              {pingingAll ? <Loader2 size={13} className="animate-spin" /> : <Activity size={13} />}
+              <span>{pingingAll ? 'Pinging...' : 'Ping All'}</span>
+            </button>
+          )}
         </div>
 
         {cameras.length === 0 ? (
-          <div style={{ padding: '48px 24px', textAlign: 'center' }}>
-            <Camera size={36} color="var(--text-muted)" style={{ margin: '0 auto 12px' }} />
-            <h4 style={{ fontSize: '16px', fontWeight: 700, color: 'var(--text-main)', margin: '0 0 6px' }}>
+          <div style={{ padding: '44px 24px', textAlign: 'center' }}>
+            <Camera size={32} color="var(--text-muted)" style={{ margin: '0 auto 10px' }} />
+            <h4 style={{ fontSize: '15px', fontWeight: 600, color: 'var(--text-main)', margin: '0 0 6px' }}>
               No Camera Nodes Registered
             </h4>
-            <p style={{ fontSize: '13px', color: 'var(--text-secondary)', margin: '0 0 18px', maxWidth: '420px', marginLeft: 'auto', marginRight: 'auto' }}>
-              Add CCTV RTSP streams or network IP cameras to start multi-gate ANPR monitoring and virtual line crossing.
+            <p style={{ fontSize: '13px', color: 'var(--text-secondary)', margin: '0 auto 16px', maxWidth: '400px' }}>
+              Add RTSP streams or network IP cameras to start multi-gate ANPR monitoring.
             </p>
             <button
               onClick={onAddCameraClick}
@@ -436,28 +362,27 @@ export default function InfrastructureView({
                 color: 'var(--accent-primary-text)',
                 border: 'none',
                 borderRadius: '8px',
-                padding: '9px 18px',
-                fontSize: '13px',
-                fontWeight: 700,
+                padding: '8px 16px',
+                fontSize: '12px',
+                fontWeight: 600,
                 cursor: 'pointer'
               }}
             >
-              Configure First Node
+              Add First Node
             </button>
           </div>
         ) : (
           <div style={{ overflowX: 'auto', overflowY: 'auto', maxHeight: '420px' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '13px' }}>
-              <thead style={{ position: 'sticky', top: 0, zIndex: 2, backgroundColor: 'var(--bg-card-subtle)' }}>
-                <tr style={{ backgroundColor: 'var(--bg-card-subtle)', borderBottom: '1px solid var(--border-subtle)', color: 'var(--text-secondary)', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
-                  <th style={{ padding: '12px 16px', width: '32px' }}></th>
-                  <th style={{ padding: '12px 16px' }}>Node Name &amp; Identifier</th>
-                  <th style={{ padding: '12px 16px' }}>Protocol &amp; Stream URL</th>
-                  <th style={{ padding: '12px 16px' }}>Role</th>
-                  <th style={{ padding: '12px 16px' }}>Resolution &amp; FPS</th>
-                  <th style={{ padding: '12px 16px' }}>Observations</th>
-                  <th style={{ padding: '12px 16px' }}>Status / Latency</th>
-                  <th style={{ padding: '12px 16px', textAlign: 'right' }}>Actions</th>
+              <thead style={{ position: 'sticky', top: 0, zIndex: 2, backgroundColor: 'var(--bg-surface)' }}>
+                <tr style={{ borderBottom: '1px solid var(--border-subtle)', color: 'var(--text-muted)', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                  <th style={{ padding: '10px 12px 10px 16px', width: '28px' }}></th>
+                  <th style={{ padding: '10px 12px', fontWeight: 600 }}>Node</th>
+                  <th style={{ padding: '10px 12px', fontWeight: 600 }}>Stream Endpoint</th>
+                  <th style={{ padding: '10px 12px', fontWeight: 600 }}>Role</th>
+                  <th style={{ padding: '10px 12px', fontWeight: 600, textAlign: 'right' }}>Volume</th>
+                  <th style={{ padding: '10px 12px', fontWeight: 600 }}>Status</th>
+                  <th style={{ padding: '10px 16px 10px 12px', textAlign: 'right', fontWeight: 600 }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -509,146 +434,103 @@ export default function InfrastructureView({
                           </div>
                         </td>
 
-                        <td style={{ padding: '14px 16px' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '3px', flexWrap: 'wrap' }}>
-                            <span style={{
-                              padding: '2px 6px',
-                              borderRadius: '4px',
-                              fontSize: '10px',
-                              fontWeight: 800,
-                              backgroundColor: isRTSP ? 'rgba(59, 130, 246, 0.15)' : 'rgba(16, 185, 129, 0.15)',
-                              color: isRTSP ? '#3b82f6' : '#10b981'
-                            }}>
-                              {t.protocol || (isRTSP ? 'RTSP' : 'HTTP/IP')}
-                            </span>
-                            {isRTSP && (
-                              <span style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '3px',
-                                padding: '2px 6px',
-                                borderRadius: '4px',
-                                fontSize: '10px',
-                                fontWeight: 700,
-                                backgroundColor: isPublicRtsp ? 'rgba(16, 185, 129, 0.12)' : 'rgba(245, 158, 11, 0.12)',
-                                color: isPublicRtsp ? '#10b981' : '#f59e0b'
-                              }}>
-                                {isPublicRtsp ? <Globe size={10} /> : <Lock size={10} />}
-                                {isPublicRtsp ? 'PUBLIC (NO AUTH)' : 'AUTH'}
-                              </span>
-                            )}
-                          </div>
-                          <span style={{ fontSize: '11px', fontFamily: 'monospace', color: 'var(--text-secondary)', wordBreak: 'break-all' }}>
+                        <td style={{ padding: '12px 12px' }}>
+                          <span style={{ fontSize: '12px', fontFamily: 'var(--font-mono)', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
                             {streamUrl}
                           </span>
                         </td>
 
-                        <td style={{ padding: '14px 16px' }}>
+                        <td style={{ padding: '12px 12px' }}>
                           <span style={{
-                            backgroundColor: 'var(--bg-card-subtle)',
-                            padding: '3px 8px',
+                            backgroundColor: 'var(--bg-surface)',
+                            padding: '3px 9px',
                             borderRadius: '6px',
-                            fontSize: '11px',
-                            fontWeight: 600,
+                            fontSize: '12px',
+                            fontWeight: 500,
                             color: 'var(--text-main)',
-                            border: '1px solid var(--border-subtle)'
+                            border: '1px solid var(--border-subtle)',
+                            whiteSpace: 'nowrap'
                           }}>
-                            {t.physical_role || cam.physical_role || cam.role || 'ENTRY'}
+                            {formatRoleLabel(t.physical_role || cam.physical_role || cam.role)}
                           </span>
                         </td>
 
-                        <td style={{ padding: '14px 16px' }}>
-                          <div style={{ color: 'var(--text-main)', fontWeight: 600 }}>{effectiveResolution}</div>
-                          <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-                            {effectiveFps} FPS • {t.grabber_type || 'Standby'}
-                          </div>
+                        <td style={{ padding: '12px 12px', textAlign: 'right', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                          <span style={{ color: 'var(--text-main)', fontWeight: 600 }}>{obsCount.toLocaleString()}</span>
+                          <span style={{ fontSize: '11px', color: 'var(--text-muted)', marginLeft: '4px' }}>obs</span>
                         </td>
 
-                        <td style={{ padding: '14px 16px' }}>
-                          <div style={{ color: 'var(--text-main)', fontWeight: 700 }}>{obsCount} obs</div>
-                          <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{entryCount} entries</div>
-                        </td>
-
-                        <td style={{ padding: '14px 16px' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <td style={{ padding: '12px 12px', whiteSpace: 'nowrap' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
                             <span style={{
-                              width: '8px',
-                              height: '8px',
+                              width: '7px',
+                              height: '7px',
                               borderRadius: '50%',
-                              backgroundColor: isPinging ? '#f59e0b' : statusColor,
-                              boxShadow: `0 0 6px ${isPinging ? '#f59e0b' : statusColor}`
+                              backgroundColor: isPinging ? '#f59e0b' : (t.stream_active || ping?.success ? '#10b981' : (ping && !ping.success ? '#ef4444' : 'var(--text-muted)'))
                             }} />
-                            <span style={{ fontSize: '12px', fontWeight: 600, color: isPinging ? '#f59e0b' : statusColor }}>
-                              {isPinging ? 'PROBING...' : statusLabel}
+                            <span style={{
+                              fontSize: '12px',
+                              fontWeight: 500,
+                              color: isPinging ? '#f59e0b' : (t.stream_active || ping?.success ? '#10b981' : (ping && !ping.success ? '#ef4444' : 'var(--text-secondary)'))
+                            }}>
+                              {isPinging ? 'Pinging...' : (ping ? statusLabel : (t.stream_active ? 'Live' : (cam.is_active !== false ? 'Standby' : 'Disabled')))}
                             </span>
                           </div>
-                          {ping?.checkedAt && (
-                            <div style={{ fontSize: '10px', color: 'var(--text-muted)', marginTop: '2px' }}>
-                              Checked {ping.checkedAt}
-                            </div>
-                          )}
                         </td>
 
-                        <td style={{ padding: '14px 16px', textAlign: 'right' }} onClick={(e) => e.stopPropagation()}>
-                          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+                        <td style={{ padding: '12px 16px 12px 12px', textAlign: 'right', whiteSpace: 'nowrap' }} onClick={(e) => e.stopPropagation()}>
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
                             <button
                               onClick={() => toggleExpand(cam.id)}
                               style={{
                                 background: 'none',
-                                border: '1px solid var(--border-subtle)',
-                                borderRadius: '6px',
-                                padding: '5px 8px',
+                                border: 'none',
+                                padding: '4px 6px',
                                 color: 'var(--text-secondary)',
-                                fontSize: '11px',
-                                fontWeight: 600,
-                                cursor: 'pointer',
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '4px'
+                                fontSize: '12px',
+                                fontWeight: 500,
+                                cursor: 'pointer'
                               }}
                               title="Inspect Detailed Node Parameters"
                             >
-                              <Eye size={12} />
-                              <span>Details</span>
+                              {isExpanded ? 'Hide' : 'Details'}
                             </button>
-
+                            <span style={{ color: 'var(--border-medium)' }}>·</span>
                             <button
                               onClick={() => handlePingNode(cam)}
                               disabled={isPinging}
                               style={{
                                 background: 'none',
-                                border: '1px solid var(--border-subtle)',
-                                borderRadius: '6px',
-                                padding: '5px 8px',
+                                border: 'none',
+                                padding: '4px 6px',
                                 color: 'var(--text-secondary)',
-                                fontSize: '11px',
-                                fontWeight: 600,
-                                cursor: isPinging ? 'wait' : 'pointer',
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '4px'
+                                fontSize: '12px',
+                                fontWeight: 500,
+                                cursor: isPinging ? 'wait' : 'pointer'
                               }}
                               title="Probe Live Stream & Measure Latency"
                             >
-                              {isPinging ? <Loader2 size={12} className="animate-spin" /> : <Activity size={12} />}
-                              <span>Ping</span>
+                              {isPinging ? '…' : 'Ping'}
                             </button>
-
                             {onDeleteCamera && (
-                              <button
-                                onClick={() => onDeleteCamera(cam.id)}
-                                style={{
-                                  background: 'none',
-                                  border: '1px solid rgba(239, 68, 68, 0.3)',
-                                  borderRadius: '6px',
-                                  padding: '5px 8px',
-                                  color: '#ef4444',
-                                  cursor: 'pointer'
-                                }}
-                                title="Delete Node"
-                              >
-                                <Trash2 size={12} />
-                              </button>
+                              <>
+                                <span style={{ color: 'var(--border-medium)' }}>·</span>
+                                <button
+                                  onClick={() => onDeleteCamera(cam.id)}
+                                  style={{
+                                    background: 'none',
+                                    border: 'none',
+                                    padding: '4px 6px',
+                                    color: 'var(--text-muted)',
+                                    cursor: 'pointer',
+                                    display: 'inline-flex',
+                                    alignItems: 'center'
+                                  }}
+                                  title="Delete Node"
+                                >
+                                  <Trash2 size={13} />
+                                </button>
+                              </>
                             )}
                           </div>
                         </td>
@@ -657,7 +539,7 @@ export default function InfrastructureView({
                       {/* Expanded Detailed Camera Inspector */}
                       {isExpanded && (
                         <tr style={{ borderBottom: '1px solid var(--border-subtle)', backgroundColor: 'var(--bg-card-subtle)' }}>
-                          <td colSpan={8} style={{ padding: '0 18px 18px 44px' }}>
+                          <td colSpan={7} style={{ padding: '0 18px 18px 44px' }}>
                             <div style={{
                               display: 'grid',
                               gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
@@ -806,140 +688,112 @@ export default function InfrastructureView({
         )}
       </div>
 
-      {/* Grid: AI Inference Pipeline & Housekeeping Maintenance */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '16px' }}>
-        {/* Card 1: Edge AI Inference Engine */}
+      {/* Balanced Compact Bottom Row */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '12px' }}>
+        {/* Card 1: Vision Pipeline */}
         <div style={{
           backgroundColor: 'var(--bg-card)',
-          borderRadius: '16px',
+          borderRadius: '14px',
           border: '1px solid var(--border-subtle)',
-          padding: '20px',
+          padding: '16px 20px',
           display: 'flex',
           flexDirection: 'column',
-          gap: '14px'
+          gap: '8px'
         }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <div style={{
-              width: '32px',
-              height: '32px',
-              borderRadius: '8px',
-              backgroundColor: 'rgba(59, 130, 246, 0.15)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: '#3b82f6'
-            }}>
-              <Zap size={18} />
-            </div>
-            <div>
-              <h4 style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-main)', margin: 0 }}>
-                Vision AI Pipeline Engine
-              </h4>
-              <p style={{ fontSize: '11px', color: 'var(--text-muted)', margin: 0 }}>
-                YOLOv11 vehicle/plate detector &amp; dual-tier EasyOCR / YOLO character reader
-              </p>
-            </div>
+          <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-main)', marginBottom: '2px' }}>
+            Vision Pipeline
           </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '12px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 10px', backgroundColor: 'var(--bg-card-subtle)', borderRadius: '8px' }}>
-              <span style={{ color: 'var(--text-secondary)' }}>Model Weights File</span>
-              <span style={{ fontWeight: 700, color: 'var(--text-main)', fontFamily: 'monospace' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', fontSize: '12px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '7px 0', borderBottom: '1px solid var(--border-subtle)' }}>
+              <span style={{ color: 'var(--text-muted)' }}>Weights</span>
+              <span style={{ fontWeight: 500, color: 'var(--text-main)', fontFamily: 'var(--font-mono)' }}>
                 {pipelineInfo?.weights_file || 'best.pt'} ({pipelineInfo?.weights_present === false ? 'Missing' : 'Loaded'})
               </span>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 10px', backgroundColor: 'var(--bg-card-subtle)', borderRadius: '8px' }}>
-              <span style={{ color: 'var(--text-secondary)' }}>Detection Confidence Threshold</span>
-              <span style={{ fontWeight: 700, color: '#10b981', fontFamily: 'monospace' }}>
-                &gt;= {pipelineInfo?.detection_conf_threshold ?? 0.35}
+            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '7px 0', borderBottom: '1px solid var(--border-subtle)' }}>
+              <span style={{ color: 'var(--text-muted)' }}>Confidence</span>
+              <span style={{ fontWeight: 500, color: 'var(--text-main)', fontFamily: 'var(--font-mono)' }}>
+                ≥ {pipelineInfo?.detection_conf_threshold ?? 0.35}
               </span>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 10px', backgroundColor: 'var(--bg-card-subtle)', borderRadius: '8px' }}>
-              <span style={{ color: 'var(--text-secondary)' }}>Plate Quality Min Score</span>
-              <span style={{ fontWeight: 700, color: '#10b981', fontFamily: 'monospace' }}>
-                &gt;= {pipelineInfo?.plate_quality_min_score ?? 0.40}
+            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '7px 0', borderBottom: '1px solid var(--border-subtle)' }}>
+              <span style={{ color: 'var(--text-muted)' }}>Plate Quality</span>
+              <span style={{ fontWeight: 500, color: 'var(--text-main)', fontFamily: 'var(--font-mono)' }}>
+                ≥ {pipelineInfo?.plate_quality_min_score ?? 0.40}
               </span>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 10px', backgroundColor: 'var(--bg-card-subtle)', borderRadius: '8px' }}>
-              <span style={{ color: 'var(--text-secondary)' }}>Motion Vector Pre-filter</span>
-              <span style={{ fontWeight: 700, color: '#10b981' }}>ACTIVE (Skips static background)</span>
+            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '7px 0' }}>
+              <span style={{ color: 'var(--text-muted)' }}>Motion Filter</span>
+              <span style={{ fontWeight: 600, color: 'var(--color-emerald)' }}>Active</span>
             </div>
           </div>
         </div>
 
-        {/* Card 2: Autonomous Sweeper & Database Housekeeping */}
+        {/* Card 2: Maintenance Sweeper */}
         <div style={{
           backgroundColor: 'var(--bg-card)',
-          borderRadius: '16px',
+          borderRadius: '14px',
           border: '1px solid var(--border-subtle)',
-          padding: '20px',
+          padding: '16px 20px',
           display: 'flex',
           flexDirection: 'column',
+          justifyContent: 'space-between',
           gap: '14px'
         }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <div style={{
-              width: '32px',
-              height: '32px',
-              borderRadius: '8px',
-              backgroundColor: 'rgba(245, 158, 11, 0.15)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: '#f59e0b'
-            }}>
-              <RefreshCw size={18} />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+            <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-main)' }}>
+              Maintenance Sweeper
             </div>
-            <div>
-              <h4 style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-main)', margin: 0 }}>
-                Housekeeping Sweeper &amp; Maintenance
-              </h4>
-              <p style={{ fontSize: '11px', color: 'var(--text-muted)', margin: 0 }}>
-                Background worker reconciling open vehicle passes &amp; memory buffers
-              </p>
-            </div>
+            <p style={{ fontSize: '12px', color: 'var(--text-secondary)', lineHeight: 1.5, margin: 0 }}>
+              Runs every 60s to expire stale cross-camera handoffs, enforce {pipelineInfo?.crop_retention_hours ?? 24}h crop retention, and clear memory buffers.
+            </p>
+            {sweeperMessage && (
+              <div style={{
+                marginTop: '6px',
+                padding: '7px 10px',
+                backgroundColor: 'var(--color-emerald-bg)',
+                border: '1px solid var(--color-emerald-border)',
+                borderRadius: '8px',
+                fontSize: '11px',
+                color: 'var(--color-emerald)',
+                fontWeight: 500
+              }}>
+                {sweeperMessage}
+              </div>
+            )}
           </div>
 
-          <div style={{ fontSize: '12px', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-            The sweeper runs an automated 60-second loop. It expires stale cross-camera handoffs into human review, keeps crop retention within the {pipelineInfo?.crop_retention_hours ?? 24}h TTL policy, and prevents memory leaks.
-          </div>
-
-          {sweeperMessage && (
-            <div style={{
-              padding: '8px 12px',
-              backgroundColor: 'rgba(16, 185, 129, 0.1)',
-              border: '1px solid rgba(16, 185, 129, 0.3)',
-              borderRadius: '8px',
-              fontSize: '11px',
-              color: '#10b981',
-              fontWeight: 600
-            }}>
-              {sweeperMessage}
-            </div>
-          )}
-
-          <div style={{ display: 'flex', gap: '10px', marginTop: 'auto' }}>
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            paddingTop: '12px',
+            borderTop: '1px solid var(--border-subtle)',
+            gap: '10px',
+            flexWrap: 'wrap'
+          }}>
+            <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+              Schedule: <strong style={{ color: 'var(--text-main)', fontWeight: 600 }}>Active</strong>
+            </span>
             <button
               onClick={handleTriggerSweeper}
               disabled={sweeperRunning}
               style={{
-                flex: 1,
-                padding: '9px 14px',
+                padding: '7px 14px',
                 borderRadius: '8px',
-                backgroundColor: 'var(--bg-card-subtle)',
+                backgroundColor: 'var(--bg-surface)',
                 border: '1px solid var(--border-medium)',
                 color: 'var(--text-main)',
                 fontSize: '12px',
                 fontWeight: 600,
-                cursor: 'pointer',
-                display: 'flex',
+                cursor: sweeperRunning ? 'wait' : 'pointer',
+                display: 'inline-flex',
                 alignItems: 'center',
-                justifyContent: 'center',
                 gap: '6px'
               }}
             >
-              <RefreshCw size={13} className={sweeperRunning ? 'animate-spin' : ''} />
-              <span>{sweeperRunning ? 'Sweeping...' : 'Trigger Sweeper Cycle Now'}</span>
+              <RefreshCw size={12} className={sweeperRunning ? 'animate-spin' : ''} />
+              <span>{sweeperRunning ? 'Sweeping...' : 'Run Sweep Now'}</span>
             </button>
           </div>
         </div>

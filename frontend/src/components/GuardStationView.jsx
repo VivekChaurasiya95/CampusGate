@@ -150,49 +150,29 @@ export default function GuardStationView({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '24px', minWidth: 0 }}>
-      {/* Top Console Bar */}
+      {/* Top Header */}
       <div style={{
         display: 'flex',
-        alignItems: 'center',
+        alignItems: 'flex-end',
         justifyContent: 'space-between',
-        backgroundColor: 'var(--bg-card)',
-        padding: '16px 22px',
-        borderRadius: '16px',
-        border: '1px solid var(--border-subtle)',
-        boxShadow: '0 8px 28px rgba(0, 0, 0, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.04)',
         flexWrap: 'wrap',
-        gap: '12px'
+        gap: '14px'
       }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <div style={{
-            width: '38px',
-            height: '38px',
-            borderRadius: '10px',
-            backgroundColor: 'var(--bg-card-subtle)',
-            border: '1px solid var(--border-medium)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            color: 'var(--accent-primary)'
-          }}>
-            <Camera size={20} />
-          </div>
-          <div>
-            <h2 style={{ fontSize: '16px', fontWeight: 700, color: 'var(--text-main)', margin: 0 }}>
-              Gate Operator Console
-            </h2>
-            <p style={{ fontSize: '12px', color: 'var(--text-secondary)', margin: '2px 0 0' }}>
-              {selectedCamera ? `Active Camera: ${selectedCamera.name}` : 'No gate cameras configured'}
-            </p>
-          </div>
+        <div>
+          <h2 style={{ fontSize: '22px', fontWeight: 700, color: 'var(--text-main)', margin: 0, letterSpacing: '-0.02em' }}>
+            Guard Desk
+          </h2>
+          <p style={{ fontSize: '13px', color: 'var(--text-muted)', margin: '4px 0 0' }}>
+            {selectedCamera ? `Active node: ${selectedCamera.name}` : 'Select a gate camera to monitor arrivals'}
+          </p>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
           <div style={{
             display: 'flex',
-            backgroundColor: 'var(--bg-card-subtle)',
+            backgroundColor: 'var(--bg-card)',
             padding: '3px',
-            borderRadius: '8px',
+            borderRadius: '9px',
             border: '1px solid var(--border-subtle)'
           }}>
             <button
@@ -205,14 +185,14 @@ export default function GuardStationView({
                 borderRadius: '6px',
                 border: 'none',
                 fontSize: '12px',
-                fontWeight: 600,
+                fontWeight: activeSubMode === 'live' ? 600 : 500,
                 cursor: 'pointer',
-                backgroundColor: activeSubMode === 'live' ? 'var(--accent-primary)' : 'transparent',
-                color: activeSubMode === 'live' ? 'var(--accent-primary-text)' : 'var(--text-secondary)'
+                backgroundColor: activeSubMode === 'live' ? 'var(--bg-card-hover)' : 'transparent',
+                color: activeSubMode === 'live' ? 'var(--text-main)' : 'var(--text-muted)'
               }}
             >
-              <Camera size={14} />
-              <span>Gate Camera</span>
+              <Camera size={13} />
+              <span>Camera</span>
             </button>
             <button
               onClick={() => setActiveSubMode('qr_scan')}
@@ -224,13 +204,13 @@ export default function GuardStationView({
                 borderRadius: '6px',
                 border: 'none',
                 fontSize: '12px',
-                fontWeight: 600,
+                fontWeight: activeSubMode === 'qr_scan' ? 600 : 500,
                 cursor: 'pointer',
-                backgroundColor: activeSubMode === 'qr_scan' ? 'var(--accent-primary)' : 'transparent',
-                color: activeSubMode === 'qr_scan' ? 'var(--accent-primary-text)' : 'var(--text-secondary)'
+                backgroundColor: activeSubMode === 'qr_scan' ? 'var(--bg-card-hover)' : 'transparent',
+                color: activeSubMode === 'qr_scan' ? 'var(--text-main)' : 'var(--text-muted)'
               }}
             >
-              <QrCode size={14} />
+              <QrCode size={13} />
               <span>QR Pass</span>
             </button>
           </div>
@@ -242,13 +222,13 @@ export default function GuardStationView({
               setStreamError(false);
             }}
             style={{
-              backgroundColor: 'var(--bg-card-subtle)',
+              backgroundColor: 'var(--bg-card)',
               color: 'var(--text-main)',
-              border: '1px solid var(--border-subtle)',
-              borderRadius: '8px',
+              border: '1px solid var(--border-medium)',
+              borderRadius: '9px',
               padding: '7px 12px',
               fontSize: '12px',
-              fontWeight: 600
+              fontWeight: 500
             }}
           >
             {cameras.length === 0 ? (
@@ -315,7 +295,7 @@ export default function GuardStationView({
 
           <div style={{
             position: 'relative',
-            backgroundColor: '#0f172a',
+            backgroundColor: '#09090b',
             minHeight: '300px',
             display: 'flex',
             alignItems: 'center',

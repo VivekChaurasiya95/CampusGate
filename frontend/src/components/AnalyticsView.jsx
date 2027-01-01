@@ -231,64 +231,59 @@ export default function AnalyticsView() {
   const activeDonutData = breakdownMode === 'CATEGORIES' ? dataset.categories : auditBreakdown;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '22px' }}>
-      {/* Header with Title, Live Telemetry Pill, Range Picker & CSV Export */}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+      {/* Header */}
       <div style={{
         display: 'flex',
-        alignItems: 'center',
+        alignItems: 'flex-end',
         justifyContent: 'space-between',
         flexWrap: 'wrap',
         gap: '14px'
       }}>
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-            <h2 style={{ fontSize: '22px', fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>
-              Data Analytics &amp; Traffic Insights
-            </h2>
-            <span style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '5px',
-              padding: '3px 9px',
-              borderRadius: '999px',
-              fontSize: '11px',
-              fontWeight: 700,
-              backgroundColor: 'rgba(16, 185, 129, 0.12)',
-              color: '#10b981'
-            }}>
-              <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#10b981' }} />
-              {liveSummary ? `${liveSummary.total_entries} Live DB Events` : 'Live Telemetry'}
-            </span>
-          </div>
-          <p style={{ fontSize: '13px', color: 'var(--text-muted)', marginTop: '3px', marginBottom: 0 }}>
-            {dataset.label} • Quantitative vehicle flow, net campus occupancy, ANPR confidence, and corridor audit
+          <h2 style={{
+            fontSize: '22px',
+            fontWeight: 700,
+            color: 'var(--text-main)',
+            margin: 0,
+            letterSpacing: '-0.02em'
+          }}>
+            Analytics
+          </h2>
+          <p style={{ fontSize: '13px', color: 'var(--text-muted)', margin: '4px 0 0' }}>
+            {dataset.label} · Traffic flow, occupancy, and corridor performance
+            {liveSummary ? ` · ${liveSummary.total_entries.toLocaleString()} events` : ''}
           </p>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
           <div style={{
             display: 'flex',
             backgroundColor: 'var(--bg-card)',
             padding: '3px',
-            borderRadius: '8px',
+            borderRadius: '9px',
             border: '1px solid var(--border-subtle)'
           }}>
-            {['TODAY', 'LAST 7 DAYS', 'MONTHLY'].map(range => (
+            {[
+              { id: 'TODAY', label: 'Today' },
+              { id: 'LAST 7 DAYS', label: '7 Days' },
+              { id: 'MONTHLY', label: 'Monthly' }
+            ].map(range => (
               <button
-                key={range}
-                onClick={() => setTimeRange(range)}
+                key={range.id}
+                onClick={() => setTimeRange(range.id)}
                 style={{
-                  padding: '6px 12px',
+                  padding: '5px 11px',
                   borderRadius: '6px',
                   border: 'none',
-                  fontSize: '11px',
-                  fontWeight: 700,
+                  fontSize: '12px',
+                  fontWeight: timeRange === range.id ? 600 : 500,
                   cursor: 'pointer',
-                  backgroundColor: timeRange === range ? 'var(--bg-card-subtle)' : 'transparent',
-                  color: timeRange === range ? 'var(--accent-primary)' : 'var(--text-muted)'
+                  backgroundColor: timeRange === range.id ? 'var(--bg-card-subtle)' : 'transparent',
+                  color: timeRange === range.id ? 'var(--text-main)' : 'var(--text-muted)'
                 }}
               >
-                {range}
+                {range.label}
               </button>
             ))}
           </div>
@@ -297,14 +292,14 @@ export default function AnalyticsView() {
             onClick={loadLiveAnalytics}
             disabled={refreshing}
             style={{
-              display: 'flex',
+              display: 'inline-flex',
               alignItems: 'center',
               gap: '6px',
               backgroundColor: 'var(--bg-card)',
               color: 'var(--text-main)',
-              border: '1px solid var(--border-subtle)',
-              padding: '8px 12px',
-              borderRadius: '8px',
+              border: '1px solid var(--border-medium)',
+              padding: '7px 12px',
+              borderRadius: '9px',
               fontSize: '12px',
               fontWeight: 600,
               cursor: refreshing ? 'wait' : 'pointer'
@@ -317,119 +312,102 @@ export default function AnalyticsView() {
           <button
             onClick={handleExportCsv}
             style={{
-              display: 'flex',
+              display: 'inline-flex',
               alignItems: 'center',
               gap: '6px',
               backgroundColor: 'var(--accent-primary)',
               color: 'var(--accent-primary-text)',
               border: 'none',
-              padding: '8px 14px',
-              borderRadius: '8px',
+              padding: '7px 14px',
+              borderRadius: '9px',
               fontSize: '12px',
-              fontWeight: 700,
+              fontWeight: 600,
               cursor: 'pointer'
             }}
           >
-            <Download size={14} />
+            <Download size={13} />
             <span>Export CSV</span>
           </button>
         </div>
       </div>
 
-      {/* 5 KPI Banner Cards */}
+      {/* Calm Monochrome KPI Strip */}
       <div style={{
         display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-        gap: '14px'
+        gridTemplateColumns: 'repeat(auto-fit, minmax(185px, 1fr))',
+        gap: '12px'
       }}>
         <KpiCard
-          title="Peak Ingress Window"
+          title="Peak Window"
           value={dataset.peakWindow}
           subtitle={dataset.peakDetail}
-          icon={<Activity size={18} color="#3b82f6" />}
-          subtitleColor="#3b82f6"
         />
         <KpiCard
-          title="Total Flow Movements"
+          title="Total Movements"
           value={dataset.totalMovements.toLocaleString()}
           subtitle={dataset.trendText}
-          icon={<TrendingUp size={18} color="#10b981" />}
-          subtitleColor="#10b981"
         />
         <KpiCard
-          title="Authorization Pass Rate"
+          title="Pass Rate"
           value={`${livePassRate}%`}
-          subtitle={`${flaggedPct}% flagged for review / unlisted`}
-          icon={<ShieldCheck size={18} color="#10b981" />}
-          valueColor="#10b981"
+          subtitle={`${flaggedPct}% flagged / unlisted`}
         />
         <KpiCard
-          title="Avg Corridor Transit"
+          title="Avg Transit"
           value={`${dataset.avgTransitSec}s`}
-          subtitle={highestRiskCorridor?.delta > 10 ? `Watch: ${highestRiskCorridor.corridor}` : 'Within expected SLA'}
-          icon={<Clock size={18} color="#f59e0b" />}
-          subtitleColor="#f59e0b"
+          subtitle={highestRiskCorridor?.delta > 10 ? `Watch: ${highestRiskCorridor.corridor}` : 'Within SLA'}
         />
         <KpiCard
-          title="ANPR Auto-Resolution"
+          title="Auto-Resolution"
           value={`${dataset.autoResolvedPct}%`}
-          subtitle={`Mean OCR Conf: ${avgConfidence} • ${dataset.handoffPct}% handoffs`}
-          icon={<GitBranch size={18} color="#8b5cf6" />}
-          subtitleColor="#8b5cf6"
+          subtitle={`OCR ${avgConfidence} · ${dataset.handoffPct}% handoffs`}
         />
       </div>
 
-      {/* Main Charts Row 1: Flow + Net Occupancy Curve & Fleet / Audit Breakdown */}
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
-        gap: '18px'
-      }}>
-        {/* Hourly / Daily / Weekly Volume & Net Occupancy Chart */}
+      {/* Main Charts Row 1 */}
+      <div className="cg-analytics-main">
+        {/* Flow + Net Occupancy Chart */}
         <div style={{
-          gridColumn: 'span 2',
           backgroundColor: 'var(--bg-card)',
-          borderRadius: '16px',
-          padding: '22px',
+          borderRadius: '14px',
+          padding: '18px 20px',
           border: '1px solid var(--border-subtle)',
-          boxShadow: 'var(--shadow-card)'
+          minWidth: 0
         }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px', flexWrap: 'wrap', gap: '8px' }}>
-            <div>
-              <h3 style={{ fontSize: '16px', fontWeight: 700, color: 'var(--text-main)', margin: 0 }}>
-                Ingress, Egress &amp; Net Campus Occupancy ({dataset.label})
-              </h3>
-              <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px', marginBottom: 0 }}>
-                Tracks gate crossings alongside cumulative vehicles remaining inside campus
-              </p>
-            </div>
+          <div style={{ marginBottom: '12px' }}>
+            <h3 style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-main)', margin: 0 }}>
+              Traffic Flow &amp; Occupancy
+            </h3>
+            <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: '2px 0 0' }}>
+              Ingress, egress, and cumulative vehicles inside campus
+            </p>
           </div>
 
-          <div style={{ width: '100%', height: 300 }}>
+          <div style={{ width: '100%', height: 280 }}>
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={flowWithOccupancy} margin={{ top: 10, right: 12, left: -16, bottom: 0 }}>
                 <defs>
                   <linearGradient id="colorIngress" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.35} />
+                    <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.28} />
                     <stop offset="95%" stopColor="#3b82f6" stopOpacity={0} />
                   </linearGradient>
                   <linearGradient id="colorEgress" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#10b981" stopOpacity={0.35} />
+                    <stop offset="5%" stopColor="#10b981" stopOpacity={0.28} />
                     <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
                   </linearGradient>
                   <linearGradient id="colorOccupancy" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#8b5cf6" stopOpacity={0.22} />
-                    <stop offset="95%" stopColor="#8b5cf6" stopOpacity={0} />
+                    <stop offset="5%" stopColor="#a1a1aa" stopOpacity={0.18} />
+                    <stop offset="95%" stopColor="#a1a1aa" stopOpacity={0} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" />
                 <XAxis dataKey="bucket" stroke="var(--text-muted)" fontSize={11} />
                 <YAxis stroke="var(--text-muted)" fontSize={11} />
                 <Tooltip content={<CustomTooltip />} />
-                <Legend iconType="circle" wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }} />
-                <Area type="monotone" dataKey="ingress" name="Ingress (Entering)" stroke="#3b82f6" strokeWidth={2.5} fillOpacity={1} fill="url(#colorIngress)" />
-                <Area type="monotone" dataKey="egress" name="Egress (Leaving)" stroke="#10b981" strokeWidth={2.5} fillOpacity={1} fill="url(#colorEgress)" />
-                <Area type="monotone" dataKey="occupancy" name="Net Inside Campus" stroke="#8b5cf6" strokeWidth={2} strokeDasharray="4 4" fillOpacity={1} fill="url(#colorOccupancy)" />
+                <Legend iconType="circle" wrapperStyle={{ fontSize: '12px', paddingTop: '8px' }} />
+                <Area type="monotone" dataKey="ingress" name="Ingress" stroke="#3b82f6" strokeWidth={2} fillOpacity={1} fill="url(#colorIngress)" />
+                <Area type="monotone" dataKey="egress" name="Egress" stroke="#10b981" strokeWidth={2} fillOpacity={1} fill="url(#colorEgress)" />
+                <Area type="monotone" dataKey="occupancy" name="Inside Campus" stroke="#a1a1aa" strokeWidth={1.75} strokeDasharray="4 4" fillOpacity={1} fill="url(#colorOccupancy)" />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -438,35 +416,35 @@ export default function AnalyticsView() {
         {/* Fleet Categories / Live Audit Outcomes Donut */}
         <div style={{
           backgroundColor: 'var(--bg-card)',
-          borderRadius: '16px',
-          padding: '22px',
+          borderRadius: '14px',
+          padding: '18px 20px',
           border: '1px solid var(--border-subtle)',
-          boxShadow: 'var(--shadow-card)',
           display: 'flex',
-          flexDirection: 'column'
+          flexDirection: 'column',
+          minWidth: 0
         }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '6px' }}>
-            <h3 style={{ fontSize: '16px', fontWeight: 700, color: 'var(--text-main)', margin: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '4px' }}>
+            <h3 style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-main)', margin: 0 }}>
               {breakdownMode === 'CATEGORIES' ? 'Vehicle Categories' : 'Audit Outcomes'}
             </h3>
             <div style={{
               display: 'flex',
-              backgroundColor: 'var(--bg-card-subtle)',
+              backgroundColor: 'var(--bg-surface)',
               padding: '2px',
-              borderRadius: '6px',
+              borderRadius: '7px',
               border: '1px solid var(--border-subtle)'
             }}>
               <button
                 onClick={() => setBreakdownMode('CATEGORIES')}
                 style={{
-                  padding: '3px 8px',
+                  padding: '3px 9px',
                   borderRadius: '5px',
                   border: 'none',
-                  fontSize: '10px',
-                  fontWeight: 700,
+                  fontSize: '11px',
+                  fontWeight: 600,
                   cursor: 'pointer',
                   backgroundColor: breakdownMode === 'CATEGORIES' ? 'var(--bg-card)' : 'transparent',
-                  color: breakdownMode === 'CATEGORIES' ? 'var(--accent-primary)' : 'var(--text-muted)'
+                  color: breakdownMode === 'CATEGORIES' ? 'var(--text-main)' : 'var(--text-muted)'
                 }}
               >
                 Fleet
@@ -474,22 +452,22 @@ export default function AnalyticsView() {
               <button
                 onClick={() => setBreakdownMode('AUDIT')}
                 style={{
-                  padding: '3px 8px',
+                  padding: '3px 9px',
                   borderRadius: '5px',
                   border: 'none',
-                  fontSize: '10px',
-                  fontWeight: 700,
+                  fontSize: '11px',
+                  fontWeight: 600,
                   cursor: 'pointer',
                   backgroundColor: breakdownMode === 'AUDIT' ? 'var(--bg-card)' : 'transparent',
-                  color: breakdownMode === 'AUDIT' ? 'var(--accent-primary)' : 'var(--text-muted)'
+                  color: breakdownMode === 'AUDIT' ? 'var(--text-main)' : 'var(--text-muted)'
                 }}
               >
                 Audit
               </button>
             </div>
           </div>
-          <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: 0, marginBottom: '8px' }}>
-            {breakdownMode === 'CATEGORIES' ? 'Fleet composition breakdown' : 'Live authorization & review split'}
+          <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: '0 0 8px' }}>
+            {breakdownMode === 'CATEGORIES' ? 'Fleet composition breakdown' : 'Authorization & review split'}
           </p>
 
           <div style={{ width: '100%', height: 200 }}>
@@ -529,48 +507,46 @@ export default function AnalyticsView() {
         </div>
       </div>
 
-      {/* Row 2: Cross-Camera Corridor Audit + Structured Insights */}
+      {/* Row 2: Corridor Benchmark + Gate Load & Insights */}
       <div style={{
         display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))',
-        gap: '18px'
+        gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
+        gap: '14px'
       }}>
-        {/* Corridor Travel-Time Benchmark & Anomaly Table */}
+        {/* Corridor Travel-Time Benchmark */}
         <div style={{
           backgroundColor: 'var(--bg-card)',
-          borderRadius: '16px',
-          padding: '22px',
+          borderRadius: '14px',
+          padding: '18px 20px',
           border: '1px solid var(--border-subtle)',
-          boxShadow: 'var(--shadow-card)',
           display: 'flex',
           flexDirection: 'column',
           gap: '14px'
         }}>
           <div>
-            <h3 style={{ fontSize: '16px', fontWeight: 700, color: 'var(--text-main)', margin: 0 }}>
-              Corridor Travel-Time Benchmark (Audit Engine)
+            <h3 style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-main)', margin: 0 }}>
+              Corridor Travel-Time
             </h3>
-            <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px', marginBottom: 0 }}>
-              Expected transit window vs actual cross-camera handoff duration
+            <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: '2px 0 0' }}>
+              Expected transit vs actual handoff duration
             </p>
           </div>
 
-          <div style={{ width: '100%', height: 220 }}>
+          <div style={{ width: '100%', height: 210 }}>
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={corridorAudits} margin={{ top: 8, right: 10, left: -12, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" />
                 <XAxis dataKey="corridor" stroke="var(--text-muted)" fontSize={11} />
                 <YAxis stroke="var(--text-muted)" fontSize={11} />
                 <Tooltip content={<CustomTooltip />} />
-                <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '8px' }} />
-                <Bar dataKey="expectedSec" name="Expected Travel (s)" fill="#3b82f6" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="actualSec" name="Actual Observed (s)" fill="#f59e0b" radius={[4, 4, 0, 0]} />
+                <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '6px' }} />
+                <Bar dataKey="expectedSec" name="Expected (s)" fill="#52525b" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="actualSec" name="Actual (s)" fill="#3b82f6" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
 
-          {/* Structured Corridor Status Table */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', borderTop: '1px solid var(--border-subtle)', paddingTop: '12px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', borderTop: '1px solid var(--border-subtle)', paddingTop: '6px' }}>
             {corridorAudits.map((c, idx) => (
               <div
                 key={idx}
@@ -578,26 +554,18 @@ export default function AnalyticsView() {
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
-                  padding: '7px 10px',
-                  borderRadius: '8px',
-                  backgroundColor: 'var(--bg-card-subtle)',
+                  padding: '8px 0',
+                  borderBottom: idx < corridorAudits.length - 1 ? '1px solid var(--border-subtle)' : 'none',
                   fontSize: '12px'
                 }}
               >
-                <span style={{ fontWeight: 600, color: 'var(--text-main)' }}>{c.corridor}</span>
+                <span style={{ fontWeight: 500, color: 'var(--text-main)' }}>{c.corridor}</span>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-secondary)', fontSize: '11px' }}>
+                  <span style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-muted)', fontSize: '11px' }}>
                     {c.actualSec}s / {c.expectedSec}s ({c.delta >= 0 ? `+${c.delta}s` : `${c.delta}s`})
                   </span>
-                  <span style={{
-                    padding: '2px 7px',
-                    borderRadius: '5px',
-                    fontSize: '10px',
-                    fontWeight: 800,
-                    backgroundColor: `${c.color}20`,
-                    color: c.color
-                  }}>
-                    {c.status}
+                  <span style={{ fontSize: '11px', fontWeight: 600, color: c.color }}>
+                    {c.status === 'LOITERING RISK' ? 'Risk' : (c.status === 'ELEVATED' ? 'Elevated' : 'Optimal')}
                   </span>
                 </div>
               </div>
@@ -605,115 +573,108 @@ export default function AnalyticsView() {
           </div>
         </div>
 
-        {/* Gate Utilization & Actionable Operational Insights */}
+        {/* Gate Load & Operational Insights */}
         <div style={{
           backgroundColor: 'var(--bg-card)',
-          borderRadius: '16px',
-          padding: '22px',
+          borderRadius: '14px',
+          padding: '18px 20px',
           border: '1px solid var(--border-subtle)',
-          boxShadow: 'var(--shadow-card)',
           display: 'flex',
           flexDirection: 'column',
-          gap: '18px'
+          gap: '16px'
         }}>
           <div>
-            <h3 style={{ fontSize: '16px', fontWeight: 700, color: 'var(--text-main)', margin: 0 }}>
-              Gate Load Distribution &amp; Operational Insights
+            <h3 style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-main)', margin: 0 }}>
+              Gate Load &amp; Insights
             </h3>
-            <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px', marginBottom: '14px' }}>
-              Ingress gate balance and automated reconciliation takeaways
+            <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: '2px 0 14px' }}>
+              Ingress balance and automated reconciliation notes
             </p>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               {dataset.gates.map((gate, i) => (
                 <div key={i}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', marginBottom: '6px' }}>
-                    <span style={{ color: 'var(--text-main)', fontWeight: 600 }}>{gate.name}</span>
-                    <span style={{ color: gate.color, fontWeight: 700, fontFamily: 'var(--font-mono)' }}>
-                      {gate.share}% ({gate.count.toLocaleString()} vehicles)
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', marginBottom: '5px' }}>
+                    <span style={{ color: 'var(--text-main)', fontWeight: 500 }}>{gate.name}</span>
+                    <span style={{ color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
+                      {gate.share}% · {gate.count.toLocaleString()}
                     </span>
                   </div>
-                  <div style={{ width: '100%', height: '8px', backgroundColor: 'var(--bg-card-subtle)', borderRadius: '4px', overflow: 'hidden' }}>
-                    <div style={{ width: `${gate.share}%`, height: '100%', backgroundColor: gate.color, borderRadius: '4px' }} />
+                  <div style={{ width: '100%', height: '6px', backgroundColor: 'var(--bg-surface)', borderRadius: '99px', overflow: 'hidden' }}>
+                    <div style={{ width: `${gate.share}%`, height: '100%', backgroundColor: 'var(--text-main)', borderRadius: '99px' }} />
                   </div>
                 </div>
               ))}
             </div>
           </div>
 
-          {/* 3 Structured Insight Cards */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: 'auto' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: 'auto', borderTop: '1px solid var(--border-subtle)', paddingTop: '14px' }}>
             <InsightBanner
-              icon={<Lightbulb size={15} color="#3b82f6" />}
               title="Peak Load Balancing"
-              body={`Peak surge at ${dataset.peakWindow} (${dataset.peakDetail}). Diverting 15–20% of two-wheeler ingress to Gate 2 reduces Gate 1 queue delay.`}
-              tint="rgba(59, 130, 246, 0.1)"
-              border="rgba(59, 130, 246, 0.25)"
+              body={`Peak surge at ${dataset.peakWindow} (${dataset.peakDetail}). Diverting 15–20% of two-wheelers to Gate 2 reduces queue delay.`}
+              accent="#3b82f6"
             />
             <InsightBanner
-              icon={<CheckCircle2 size={15} color="#10b981" />}
-              title="Reconciliation & Human Review"
-              body={`${dataset.autoResolvedPct}% of entries resolved automatically; ${liveSummary?.review_required_count ?? 0} live cases currently queued for operator review rather than guessed.`}
-              tint="rgba(16, 185, 129, 0.1)"
-              border="rgba(16, 185, 129, 0.25)"
+              title="Reconciliation & Review"
+              body={`${dataset.autoResolvedPct}% resolved automatically; ${liveSummary?.review_required_count ?? 0} cases currently queued for operator review.`}
+              accent="#10b981"
             />
             <InsightBanner
-              icon={<AlertTriangle size={15} color="#f59e0b" />}
               title="Corridor Latency Watch"
               body={
                 highestRiskCorridor
-                  ? `${highestRiskCorridor.corridor} averages ${highestRiskCorridor.actualSec}s vs ${highestRiskCorridor.expectedSec}s expected (+${highestRiskCorridor.delta}s). Check downstream camera ${telemetry?.cameras?.length || 4}-node handoff window.`
-                  : 'All monitored corridors are operating within expected travel-time bounds.'
+                  ? `${highestRiskCorridor.corridor} averages ${highestRiskCorridor.actualSec}s vs ${highestRiskCorridor.expectedSec}s expected (+${highestRiskCorridor.delta}s) across ${telemetry?.cameras?.length || 4} nodes.`
+                  : 'All monitored corridors are within expected travel-time bounds.'
               }
-              tint="rgba(245, 158, 11, 0.1)"
-              border="rgba(245, 158, 11, 0.25)"
+              accent="#f59e0b"
             />
           </div>
         </div>
       </div>
+
+      <style>{`
+        .cg-analytics-main {
+          display: grid;
+          grid-template-columns: minmax(0, 1.85fr) minmax(260px, 1fr);
+          gap: 14px;
+        }
+        @media (max-width: 960px) {
+          .cg-analytics-main {
+            grid-template-columns: 1fr;
+          }
+        }
+      `}</style>
     </div>
   );
 }
 
-function KpiCard({ title, value, subtitle, icon, valueColor = 'var(--text-main)', subtitleColor = 'var(--text-secondary)' }) {
+function KpiCard({ title, value, subtitle }) {
   return (
     <div style={{
       backgroundColor: 'var(--bg-card)',
-      borderRadius: '14px',
-      padding: '16px 18px',
-      border: '1px solid var(--border-subtle)',
-      boxShadow: 'var(--shadow-card)'
+      borderRadius: '12px',
+      padding: '14px 16px',
+      border: '1px solid var(--border-subtle)'
     }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <span style={{ fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 600 }}>{title}</span>
-        {icon}
-      </div>
-      <div style={{ fontSize: '23px', fontWeight: 800, color: valueColor, marginTop: '8px', fontFamily: 'var(--font-mono)' }}>
+      <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 500 }}>{title}</div>
+      <div style={{ fontSize: '20px', fontWeight: 700, color: 'var(--text-main)', marginTop: '4px', fontVariantNumeric: 'tabular-nums' }}>
         {value}
       </div>
-      <div style={{ fontSize: '11px', color: subtitleColor, marginTop: '4px' }}>
+      <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
         {subtitle}
       </div>
     </div>
   );
 }
 
-function InsightBanner({ icon, title, body, tint, border }) {
+function InsightBanner({ title, body, accent }) {
   return (
     <div style={{
-      backgroundColor: tint,
-      border: `1px solid ${border}`,
-      borderRadius: '10px',
-      padding: '10px 12px',
-      display: 'flex',
-      gap: '10px',
-      alignItems: 'flex-start'
+      borderLeft: `2px solid ${accent}`,
+      padding: '2px 0 2px 12px'
     }}>
-      <div style={{ marginTop: '2px', flexShrink: 0 }}>{icon}</div>
-      <div>
-        <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-main)', marginBottom: '2px' }}>{title}</div>
-        <div style={{ fontSize: '11px', color: 'var(--text-secondary)', lineHeight: 1.45 }}>{body}</div>
-      </div>
+      <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-main)', marginBottom: '2px' }}>{title}</div>
+      <div style={{ fontSize: '12px', color: 'var(--text-secondary)', lineHeight: 1.45 }}>{body}</div>
     </div>
   );
 }
