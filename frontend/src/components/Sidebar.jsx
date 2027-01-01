@@ -255,9 +255,10 @@ export default function Sidebar({
                 width: '42px',
                 height: '42px',
                 borderRadius: '10px',
-                background: 'var(--accent-primary)',
-                color: 'var(--accent-primary-text)',
-                border: 'none',
+                background: 'transparent',
+                border: '1px solid var(--border-subtle)',
+                padding: 0,
+                overflow: 'hidden',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -265,7 +266,11 @@ export default function Sidebar({
                 boxShadow: 'var(--shadow-card)'
               }}
             >
-              <ShieldCheck size={22} strokeWidth={2.4} />
+              <img
+                src="/campusgate-icon.png"
+                alt="CampusGate"
+                style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '10px', display: 'block' }}
+              />
             </button>
             <button
               onClick={handleToggle}
@@ -302,15 +307,20 @@ export default function Sidebar({
                 width: '36px',
                 height: '36px',
                 borderRadius: '10px',
-                background: 'var(--accent-primary)',
+                background: 'transparent',
+                border: '1px solid var(--border-subtle)',
+                overflow: 'hidden',
                 boxShadow: 'var(--shadow-card)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                color: 'var(--accent-primary-text)',
                 flexShrink: 0
               }}>
-                <ShieldCheck size={20} strokeWidth={2.4} />
+                <img
+                  src="/campusgate-icon.png"
+                  alt="CampusGate"
+                  style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '10px', display: 'block' }}
+                />
               </div>
               <div style={{ minWidth: 0, flex: 1 }}>
                 <h1 style={{

@@ -17,6 +17,7 @@ import AuthModal from './components/AuthModal';
 import GoogleLandingView from './components/GoogleLandingView';
 import UserHomeView from './components/UserHomeView';
 import DeveloperView from './components/DeveloperView';
+import Preloader from './components/Preloader';
 import {
   getCameras,
   addCamera,
@@ -381,30 +382,40 @@ export default function App() {
   // Public QR Vehicle Registration Route (accessible on mobile without login)
   if (!currentUser && isPublicFormRoute) {
     return (
-      <div style={{ minHeight: '100vh', backgroundColor: 'var(--bg-base)', color: 'var(--text-main)', padding: '20px 14px' }}>
-        <SettingsView
-          vehicles={registeredVehicles}
-          onAddVehicle={handleAddVehicle}
-          onUpdateVehicle={handleUpdateVehicle}
-          onDeleteVehicle={handleDeleteVehicle}
-          initialView="form"
-          isPublicPortal={true}
-          onBackToHome={() => {
-            window.history.replaceState({}, document.title, '/');
-            setIsPublicFormRoute(false);
-          }}
-        />
-      </div>
+      <>
+        <Preloader />
+        <div style={{ minHeight: '100vh', backgroundColor: 'var(--bg-base)', color: 'var(--text-main)', padding: '20px 14px' }}>
+          <SettingsView
+            vehicles={registeredVehicles}
+            onAddVehicle={handleAddVehicle}
+            onUpdateVehicle={handleUpdateVehicle}
+            onDeleteVehicle={handleDeleteVehicle}
+            initialView="form"
+            isPublicPortal={true}
+            onBackToHome={() => {
+              window.history.replaceState({}, document.title, '/');
+              setIsPublicFormRoute(false);
+            }}
+          />
+        </div>
+      </>
     );
   }
 
   // If not authenticated, render the dedicated 1-page Google Sign-In Landing View
   if (!currentUser) {
-    return <GoogleLandingView onLoginSuccess={handleLoginSuccess} />;
+    return (
+      <>
+        <Preloader />
+        <GoogleLandingView onLoginSuccess={handleLoginSuccess} />
+      </>
+    );
   }
 
   return (
-    <div style={{
+    <>
+      <Preloader />
+      <div style={{
       display: 'flex',
       minHeight: '100vh',
       width: '100%',
@@ -656,5 +667,6 @@ export default function App() {
         </div>
       )}
     </div>
+    </>
   );
 }
