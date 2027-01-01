@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Video,
   Car,
@@ -35,6 +35,22 @@ export default function Sidebar({
   const [internalCollapsed, setInternalCollapsed] = useState(() => {
     return localStorage.getItem('campusgate_sidebar_collapsed') === 'true';
   });
+  const [isDark, setIsDark] = useState(() => {
+    if (typeof document === 'undefined') return true;
+    return document.documentElement.getAttribute('data-theme') !== 'light';
+  });
+
+  useEffect(() => {
+    const syncTheme = () => {
+      setIsDark(document.documentElement.getAttribute('data-theme') !== 'light');
+    };
+    syncTheme();
+    const observer = new MutationObserver(syncTheme);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    return () => observer.disconnect();
+  }, []);
+
+  const logoSrc = isDark ? '/campusgate-mark-dark.png' : '/campusgate-mark-light.png';
 
   const isControlled = typeof propIsCollapsed === 'boolean';
   const isCollapsed = isControlled ? propIsCollapsed : internalCollapsed;
@@ -252,24 +268,22 @@ export default function Sidebar({
               onClick={() => setActiveTab('home')}
               title="CampusGate Home (Click to navigate)"
               style={{
-                width: '42px',
-                height: '42px',
+                width: '40px',
+                height: '40px',
                 borderRadius: '10px',
                 background: 'transparent',
-                border: '1px solid var(--border-subtle)',
-                padding: 0,
-                overflow: 'hidden',
+                border: 'none',
+                padding: '2px',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                cursor: 'pointer',
-                boxShadow: 'var(--shadow-card)'
+                cursor: 'pointer'
               }}
             >
               <img
-                src="/campusgate-icon.png"
+                src={logoSrc}
                 alt="CampusGate"
-                style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '10px', display: 'block' }}
+                style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
               />
             </button>
             <button
@@ -304,22 +318,18 @@ export default function Sidebar({
               }}
             >
               <div style={{
-                width: '36px',
-                height: '36px',
-                borderRadius: '10px',
+                width: '34px',
+                height: '34px',
                 background: 'transparent',
-                border: '1px solid var(--border-subtle)',
-                overflow: 'hidden',
-                boxShadow: 'var(--shadow-card)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 flexShrink: 0
               }}>
                 <img
-                  src="/campusgate-icon.png"
+                  src={logoSrc}
                   alt="CampusGate"
-                  style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '10px', display: 'block' }}
+                  style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
                 />
               </div>
               <div style={{ minWidth: 0, flex: 1 }}>
