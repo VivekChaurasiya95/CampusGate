@@ -835,257 +835,308 @@ export default function SettingsView({
   }
 
   // ============================================================
-  // VIEW 2: THE SETTINGS QR-ONLY HUB (CLEAN, NO REDUNDANT FORM)
-  // (Both Admin, Guard, and Public users see only the QR Hub here)
+  // VIEW 2: VEHICLE PASS QR HUB (COMPACT 2-COLUMN SPLIT LAYOUT)
   // ============================================================
   return (
     <div style={{
       display: 'flex',
       flexDirection: 'column',
-      gap: '24px',
-      maxWidth: '740px',
+      gap: '20px',
+      maxWidth: '1040px',
       margin: '0 auto',
       width: '100%'
     }}>
-      {/* Title */}
-      <div style={{ textAlign: 'center' }}>
-        <h2 style={{ fontSize: '24px', fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>
-          Vehicle Pass QR Registration & Access Hub
-        </h2>
-        <p style={{ fontSize: '13px', color: 'var(--text-secondary)', marginTop: '6px' }}>
-          Scan the official campus QR code to register a vehicle pass, update ownership, or review automated gate clearance
-        </p>
+      {/* Consistent Left-Aligned Page Header */}
+      <div style={{
+        display: 'flex',
+        alignItems: 'flex-end',
+        justifyContent: 'space-between',
+        gap: '16px',
+        flexWrap: 'wrap'
+      }}>
+        <div>
+          <h2 style={{
+            fontSize: '22px',
+            fontWeight: 700,
+            color: 'var(--text-main)',
+            margin: 0,
+            letterSpacing: '-0.02em'
+          }}>
+            Vehicle Pass Portal
+          </h2>
+          <p style={{
+            fontSize: '13px',
+            color: 'var(--text-muted)',
+            marginTop: '4px'
+          }}>
+            Register a vehicle pass, update ownership, or share the mobile self-service link.
+          </p>
+        </div>
+
+        <button
+          onClick={() => setCurrentView('form')}
+          style={{
+            backgroundColor: 'var(--accent-primary)',
+            color: 'var(--accent-primary-text)',
+            padding: '10px 18px',
+            borderRadius: '10px',
+            fontSize: '13px',
+            fontWeight: 600,
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '8px',
+            cursor: 'pointer',
+            whiteSpace: 'nowrap'
+          }}
+        >
+          <ExternalLink size={15} />
+          <span>Open Registration Form</span>
+        </button>
       </div>
 
       {successToast && (
         <div style={{
-          backgroundColor: 'rgba(16, 185, 129, 0.12)',
-          border: '1px solid rgba(16, 185, 129, 0.3)',
-          color: '#10b981',
+          backgroundColor: 'var(--color-emerald-bg)',
+          border: '1px solid var(--color-emerald-border)',
+          color: 'var(--color-emerald)',
           borderRadius: '10px',
-          padding: '12px 18px',
+          padding: '11px 16px',
           fontSize: '13px',
-          fontWeight: 700,
+          fontWeight: 600,
           display: 'flex',
           alignItems: 'center',
           gap: '8px'
         }}>
-          <CheckCircle2 size={18} />
+          <CheckCircle2 size={17} />
           <span>{successToast}</span>
         </div>
       )}
 
-      {/* Main QR Code Center Card (Redundant Form Removed Completely) */}
-      <div style={{
-        backgroundColor: 'var(--bg-card)',
-        borderRadius: '20px',
-        padding: '36px 32px',
-        border: '1px solid var(--border-subtle)',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        textAlign: 'center',
-        boxShadow: 'var(--shadow-elevated)'
-      }}>
-        <div style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: '8px',
-          backgroundColor: 'var(--bg-card-subtle)',
+      {/* Main Split Card — fits comfortably above the fold */}
+      <div
+        className="cg-qr-split"
+        style={{
+          backgroundColor: 'var(--bg-card)',
+          borderRadius: '16px',
           border: '1px solid var(--border-subtle)',
-          padding: '4px 12px',
-          borderRadius: '99px',
-          fontSize: '11px',
-          fontWeight: 700,
-          color: 'var(--text-main)',
-          marginBottom: '16px'
-        }}>
-          <Smartphone size={14} />
-          <span>Mobile Self-Service Pass Hub</span>
-        </div>
-
-        <h3 style={{ fontSize: '18px', fontWeight: 800, color: 'var(--text-main)', margin: '0 0 8px' }}>
-          Scan to Access Registration & Pass Updates
-        </h3>
-        <p style={{ fontSize: '13px', color: 'var(--text-secondary)', maxWidth: '480px', marginBottom: '24px', lineHeight: 1.5 }}>
-          Point any smartphone camera at this official QR code to open the self-service portal for new vehicle pass applications, ownership transfers, and status updates.
-        </p>
-
-        {/* High-Resolution QR Code Container */}
+          boxShadow: 'var(--shadow-card)',
+          overflow: 'hidden'
+        }}
+      >
+        {/* Left: Info, Share Link & 3-Step Flow */}
         <div style={{
-          backgroundColor: '#ffffff',
-          padding: '20px',
-          borderRadius: '20px',
-          boxShadow: '0 12px 35px rgba(0, 0, 0, 0.1), 0 0 0 1px rgba(0, 0, 0, 0.08)',
-          marginBottom: '20px',
+          padding: '28px 32px',
           display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center'
+          flexDirection: 'column',
+          justifyContent: 'space-between',
+          gap: '24px',
+          minWidth: 0
         }}>
-          <QRCodeSVG
-            value={portalUrl}
-            size={220}
-            level="H"
-            includeMargin={false}
-          />
-        </div>
-
-        <div style={{
-          backgroundColor: 'var(--bg-card-subtle)',
-          padding: '6px 14px',
-          borderRadius: '8px',
-          fontSize: '11px',
-          color: 'var(--text-main)',
-          fontFamily: 'var(--font-mono)',
-          fontWeight: 700,
-          marginBottom: '24px',
-          border: '1px solid var(--border-subtle)',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '6px'
-        }}>
-          <Scan size={14} />
-          <span>POINT SMARTPHONE CAMERA TO SCAN</span>
-        </div>
-
-        {/* Direct Action Button to Launch the Mobile Form */}
-        <button
-          onClick={() => setCurrentView('form')}
-          style={{
-            width: '100%',
-            maxWidth: '440px',
-            backgroundColor: 'var(--accent-primary)',
-            color: 'var(--accent-primary-text)',
-            padding: '13px 20px',
-            borderRadius: '12px',
-            fontSize: '13px',
-            fontWeight: 800,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '8px',
-            boxShadow: 'var(--shadow-card)',
-            marginBottom: '14px',
-            cursor: 'pointer'
-          }}
-        >
-          <ExternalLink size={16} />
-          <span>Open Application & Update Portal Directly</span>
-        </button>
-
-        {/* Shareable Link Input with One-Click Copy */}
-        <div style={{
-          width: '100%',
-          maxWidth: '440px',
-          display: 'flex',
-          alignItems: 'center',
-          backgroundColor: 'var(--bg-surface)',
-          borderRadius: '10px',
-          border: '1px solid var(--border-subtle)',
-          padding: '5px 10px'
-        }}>
-          <input
-            type="text"
-            readOnly
-            value={portalUrl}
-            style={{
-              flex: 1,
-              background: 'none',
-              border: 'none',
-              fontSize: '11px',
-              color: 'var(--text-secondary)',
-              fontFamily: 'var(--font-mono)',
-              outline: 'none'
-            }}
-          />
-          <button
-            onClick={handleCopyLink}
-            style={{
-              background: 'var(--bg-card-subtle)',
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <span style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              width: 'fit-content',
+              backgroundColor: 'var(--bg-card-subtle)',
               border: '1px solid var(--border-subtle)',
-              color: copied ? '#10b981' : 'var(--text-main)',
-              borderRadius: '6px',
-              padding: '5px 10px',
+              padding: '4px 10px',
+              borderRadius: '999px',
+              fontSize: '11px',
+              fontWeight: 600,
+              color: 'var(--text-secondary)'
+            }}>
+              <Smartphone size={12} />
+              <span>Mobile Self-Service</span>
+            </span>
+
+            <h3 style={{
+              fontSize: '18px',
+              fontWeight: 700,
+              color: 'var(--text-main)',
+              margin: 0,
+              letterSpacing: '-0.01em'
+            }}>
+              Quick Pass Registration & Updates
+            </h3>
+            <p style={{
+              fontSize: '13px',
+              color: 'var(--text-secondary)',
+              lineHeight: 1.55,
+              margin: 0,
+              maxWidth: '500px'
+            }}>
+              Students, faculty, and staff can scan the QR code on a phone or open the direct link below to apply for a pass, edit driver details, or renew validity.
+            </p>
+          </div>
+
+          {/* Shareable Link — properly spaced so button never overlaps text */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <label style={{
+              fontSize: '11px',
+              fontWeight: 600,
+              color: 'var(--text-muted)',
+              textTransform: 'uppercase',
+              letterSpacing: '0.06em'
+            }}>
+              Direct Portal Link
+            </label>
+            <div style={{
               display: 'flex',
               alignItems: 'center',
-              gap: '4px',
-              fontSize: '11px',
-              fontWeight: 700,
-              cursor: 'pointer'
-            }}
-          >
-            {copied ? <Check size={13} /> : <Copy size={13} />}
-            <span>{copied ? 'Copied' : 'Copy Link'}</span>
-          </button>
+              gap: '8px',
+              backgroundColor: 'var(--bg-surface)',
+              borderRadius: '10px',
+              border: '1px solid var(--border-subtle)',
+              padding: '6px 6px 6px 12px',
+              minWidth: 0
+            }}>
+              <input
+                type="text"
+                readOnly
+                value={portalUrl}
+                title={portalUrl}
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  background: 'none',
+                  border: 'none',
+                  fontSize: '12px',
+                  color: 'var(--text-secondary)',
+                  fontFamily: 'var(--font-mono)',
+                  outline: 'none',
+                  textOverflow: 'ellipsis',
+                  overflow: 'hidden',
+                  whiteSpace: 'nowrap'
+                }}
+              />
+              <button
+                onClick={handleCopyLink}
+                style={{
+                  flexShrink: 0,
+                  backgroundColor: copied ? 'var(--color-emerald-bg)' : 'var(--bg-card)',
+                  border: `1px solid ${copied ? 'var(--color-emerald-border)' : 'var(--border-medium)'}`,
+                  color: copied ? 'var(--color-emerald)' : 'var(--text-main)',
+                  borderRadius: '7px',
+                  padding: '6px 12px',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap'
+                }}
+              >
+                {copied ? <Check size={13} /> : <Copy size={13} />}
+                <span>{copied ? 'Copied' : 'Copy Link'}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Compact 3-Step Workflow Strip */}
+          <div style={{
+            borderTop: '1px solid var(--border-subtle)',
+            paddingTop: '20px',
+            display: 'grid',
+            gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+            gap: '16px'
+          }} className="cg-qr-steps">
+            {[
+              { num: '01', title: 'Scan QR', desc: 'Open directly in any phone camera.' },
+              { num: '02', title: 'Submit Details', desc: 'Apply new or update an existing pass.' },
+              { num: '03', title: 'Gate Sync', desc: 'Active instantly at ANPR cameras.' }
+            ].map((step) => (
+              <div key={step.num} style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                <span style={{
+                  fontSize: '11px',
+                  fontWeight: 700,
+                  color: 'var(--text-muted)',
+                  fontFamily: 'var(--font-mono)'
+                }}>
+                  {step.num}
+                </span>
+                <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-main)' }}>
+                  {step.title}
+                </span>
+                <span style={{ fontSize: '12px', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
+                  {step.desc}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Right: Focused QR Panel */}
+        <div
+          className="cg-qr-panel"
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            borderLeft: '1px solid var(--border-subtle)',
+            padding: '28px 24px',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '16px',
+            textAlign: 'center'
+          }}
+        >
+          <div style={{
+            backgroundColor: '#ffffff',
+            padding: '14px',
+            borderRadius: '14px',
+            boxShadow: '0 8px 24px rgba(0, 0, 0, 0.14), 0 0 0 1px rgba(0, 0, 0, 0.06)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center'
+          }}>
+            <QRCodeSVG
+              value={portalUrl}
+              size={172}
+              level="H"
+              includeMargin={false}
+            />
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', alignItems: 'center' }}>
+            <div style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              fontSize: '12px',
+              fontWeight: 600,
+              color: 'var(--text-main)'
+            }}>
+              <Scan size={13} />
+              <span>Scan with Phone Camera</span>
+            </div>
+            <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+              No app download required
+            </span>
+          </div>
         </div>
       </div>
 
-      {/* 3 Step Workflow Information Cards */}
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(3, 1fr)',
-        gap: '14px'
-      }}>
-        <div style={{
-          backgroundColor: 'var(--bg-card)',
-          borderRadius: '14px',
-          border: '1px solid var(--border-subtle)',
-          padding: '16px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '6px'
-        }}>
-          <div style={{ fontSize: '11px', fontWeight: 800, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
-            Step 1
-          </div>
-          <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-main)' }}>
-            Instant Camera Scan
-          </div>
-          <div style={{ fontSize: '12px', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
-            Scan with any native iOS or Android camera app to launch the verified campus portal without installing any app.
-          </div>
-        </div>
-
-        <div style={{
-          backgroundColor: 'var(--bg-card)',
-          borderRadius: '14px',
-          border: '1px solid var(--border-subtle)',
-          padding: '16px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '6px'
-        }}>
-          <div style={{ fontSize: '11px', fontWeight: 800, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
-            Step 2
-          </div>
-          <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-main)' }}>
-            Register or Update Pass
-          </div>
-          <div style={{ fontSize: '12px', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
-            Submit new vehicle details or lookup existing passes to update driver affiliation and renew validity dates.
-          </div>
-        </div>
-
-        <div style={{
-          backgroundColor: 'var(--bg-card)',
-          borderRadius: '14px',
-          border: '1px solid var(--border-subtle)',
-          padding: '16px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '6px'
-        }}>
-          <div style={{ fontSize: '11px', fontWeight: 800, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
-            Step 3
-          </div>
-          <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-main)' }}>
-            Instant Gate Clearance
-          </div>
-          <div style={{ fontSize: '12px', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
-            Database synchronization is instant. Registered plates are recognized immediately at Gate 1 and Gate 2 ANPR cameras.
-          </div>
-        </div>
-      </div>
+      <style>{`
+        .cg-qr-split {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) 290px;
+        }
+        @media (max-width: 820px) {
+          .cg-qr-split {
+            grid-template-columns: 1fr;
+          }
+          .cg-qr-panel {
+            border-left: none !important;
+            border-top: 1px solid var(--border-subtle);
+          }
+          .cg-qr-steps {
+            grid-template-columns: 1fr !important;
+            gap: 12px !important;
+          }
+        }
+      `}</style>
     </div>
   );
 }
