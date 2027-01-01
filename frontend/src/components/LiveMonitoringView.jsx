@@ -1020,7 +1020,7 @@ export default function LiveMonitoringView({
                 );
               }
               return (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', flex: 1, overflowY: 'auto' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '360px', overflowY: 'auto', paddingRight: '4px' }}>
                   {allScanned.map((item, idx) => (
                     <div
                       key={`${item.cameraId}-${item.plate}-${idx}`}

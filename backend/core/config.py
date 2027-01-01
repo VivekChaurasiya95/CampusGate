@@ -70,3 +70,16 @@ class Settings:
     ]
 
 settings = Settings()
+
+
+def resolve_preferred_weights(pt_path: Path) -> Path:
+    """
+    Prefers an exported `.onnx` model alongside `pt_path` when `onnxruntime`
+    is installed for faster CPU inference. Falls back safely to `.pt`.
+    """
+    import importlib.util
+
+    onnx_candidate = pt_path.with_suffix(".onnx")
+    if onnx_candidate.exists() and importlib.util.find_spec("onnxruntime") is not None:
+        return onnx_candidate
+    return pt_path

@@ -292,16 +292,27 @@ def get_camera_detections(
         )
         recent = []
         seen = set()
+        non_plate_words = {
+            "SUBSCRIBE", "FOLLOW", "COMMENT", "CHANNEL", "YOUTUBE", "LIKE",
+            "SHARE", "SAFEPRO", "CAMERA", "NUMBER", "PLATE", "NUMBERPLATE",
+            "DETECTED", "ANPR", "CCTV", "STREAM", "LIVE", "VIDEO",
+        }
         for reading, _obs in rows:
             txt = (reading.normalized_text or reading.raw_text or "").strip().upper()
-            if not txt or len(txt) < 4 or txt in seen:
+            conf = round(float(reading.confidence or 0.0), 3)
+            is_valid = bool(reading.is_valid_format)
+            if not txt or txt in seen or txt in non_plate_words:
+                continue
+            if not (any(ch.isalpha() for ch in txt) and any(ch.isdigit() for ch in txt)):
+                continue
+            if (is_valid and conf < 0.42) or (not is_valid and (len(txt) < 7 or len(txt) > 10 or conf < 0.52)):
                 continue
             seen.add(txt)
             recent.append({
                 "plate": txt,
                 "resolved": txt,
-                "conf": round(float(reading.confidence or 0.0), 3),
-                "valid": bool(reading.is_valid_format),
+                "conf": conf,
+                "valid": is_valid,
                 "seen_at": reading.created_at.strftime("%H:%M:%S") if reading.created_at else "",
             })
         return {

@@ -21,7 +21,7 @@ from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional
 
 from backend.core.cache import cache
-from backend.core.config import settings
+from backend.core.config import settings, resolve_preferred_weights
 from backend.core.database import SessionLocal
 from backend.ingestion.crop_manager import crop_manager
 from backend.ingestion.grabber import BaseFrameGrabber, GrabberFactory
@@ -71,7 +71,7 @@ class VisionEngine:
 
         try:
             from backend.vision.yolo_char_reader import get_yolo_char_engine
-            char_weights = settings.WEIGHTS_PATH.parent / "char_detector.pt"
+            char_weights = resolve_preferred_weights(settings.WEIGHTS_PATH.parent / "char_detector.pt")
             if char_weights.exists():
                 self.yolo_char_engine = get_yolo_char_engine(str(char_weights))
         except Exception as exc:
@@ -96,9 +96,10 @@ class VisionEngine:
         Creates a lightweight per-camera tracker instance that reuses the shared
         character-recognition and EasyOCR engines without reloading them.
         """
+        active_weights = resolve_preferred_weights(settings.WEIGHTS_PATH)
         tracker = CameraVisionTracker(
             camera_id=camera_id,
-            weights_path=settings.WEIGHTS_PATH,
+            weights_path=active_weights,
             conf_threshold=self.conf_threshold,
             device=self.device,
             enable_ocr=False,  # Reuse shared OCR engines below
@@ -112,6 +113,39 @@ class VisionEngine:
         tracker.quality_gate = self.quality_gate
         tracker.matcher = SpatioTemporalPlateMatcher()
         return tracker
+
+
+_NON_PLATE_WORDS = {
+    "SUBSCRIBE", "FOLLOW", "COMMENT", "CHANNEL", "YOUTUBE", "LIKESHARE",
+    "LIKE", "SHARE", "SAFEPRO", "CAMERA", "NUMBER", "PLATE", "NUMBERPLATE",
+    "DETECTED", "ANPR", "CCTV", "STREAM", "LIVE", "VIDEO", "WATCH",
+}
+
+
+def _is_plausible_plate(text: str, conf: float, is_valid: bool) -> bool:
+    """Rejects UI/watermark text, pure-alpha words, and low-confidence OCR noise."""
+    if not text:
+        return False
+    if text in _NON_PLATE_WORDS:
+        return False
+    has_alpha = any(ch.isalpha() for ch in text)
+    has_digit = any(ch.isdigit() for ch in text)
+    if not (has_alpha and has_digit):
+        return False
+    if is_valid:
+        return conf >= 0.42
+    return 7 <= len(text) <= 10 and conf >= 0.52
+
+
+def _are_near_duplicates(a: str, b: str) -> bool:
+    """True when two reads on the same camera are almost certainly the same plate."""
+    if a == b:
+        return True
+    if len(a) != len(b) or len(a) < 7:
+        return False
+    diffs = sum(1 for ca, cb in zip(a, b) if ca != cb)
+    # Same trailing 4 digits with <= 2 state/series jitter, or <= 1 char diff anywhere
+    return diffs <= 1 or (diffs <= 2 and a[-4:] == b[-4:])
 
 
 class CameraNode:
@@ -246,24 +280,43 @@ class CameraNode:
             return None
 
     def _publish_live_detections(self, results: Dict[str, Any]) -> None:
-        """Publishes live detections to Redis so the backend API & Guard Desk see real-time plates."""
+        """Publishes filtered, deduplicated live detections to Redis for the API & Guard Desk."""
         plates = results.get("plates") or []
         now_label = datetime.now(timezone.utc).strftime("%H:%M:%S")
         for p in plates:
             text = (p.get("resolved") or p.get("plate") or p.get("raw_ocr") or "").strip().upper()
-            if not text or len(text) < 4:
-                continue
             conf = round(float(p.get("ocr_conf") or p.get("conf") or 0.0), 3)
-            # Deduplicate recent list keeping most recent at index 0
-            self.recent_plates = [r for r in self.recent_plates if r.get("plate") != text]
-            self.recent_plates.insert(0, {
+            is_valid = bool(p.get("is_valid_format", False))
+            if not _is_plausible_plate(text, conf, is_valid):
+                continue
+
+            # Collapse near-duplicate OCR variants (keep the valid/higher-confidence read)
+            match_idx = None
+            for idx, existing in enumerate(self.recent_plates):
+                if _are_near_duplicates(existing.get("plate", ""), text):
+                    match_idx = idx
+                    break
+
+            entry = {
                 "plate": text,
                 "resolved": text,
                 "conf": conf,
-                "valid": bool(p.get("is_valid_format", False)),
+                "valid": is_valid,
                 "seen_at": now_label,
-            })
-        self.recent_plates = self.recent_plates[:15]
+            }
+            if match_idx is not None:
+                prev = self.recent_plates[match_idx]
+                prev_score = (1 if prev.get("valid") else 0, float(prev.get("conf") or 0.0))
+                new_score = (1 if is_valid else 0, conf)
+                if new_score >= prev_score:
+                    self.recent_plates.pop(match_idx)
+                    self.recent_plates.insert(0, entry)
+                else:
+                    # Keep better text, just refresh timestamp
+                    prev["seen_at"] = now_label
+            else:
+                self.recent_plates.insert(0, entry)
+        self.recent_plates = self.recent_plates[:12]
 
         payload = {
             "camera_id": self.camera_id,
