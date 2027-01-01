@@ -217,6 +217,59 @@ export default function App() {
     loadData();
   }, [currentUser?.email]);
 
+  // Periodically sync entry logs from backend DB (captures events written by vision-worker container)
+  useEffect(() => {
+    if (!currentUser?.email) return;
+    if (!['events', 'overview', 'guard_console'].includes(activeTab)) return;
+
+    let active = true;
+    const syncEntries = async () => {
+      if (document.hidden) return;
+      try {
+        const [entries, summary] = await Promise.all([
+          getEntries(50),
+          getEntriesSummary()
+        ]);
+        if (!active) return;
+        if (Array.isArray(entries)) {
+          setRecentEntries(entries);
+          const flagged = entries
+            .filter(e => e.entry_status !== 'AUTHORIZED' || e.identity_status === 'REVIEW_REQUIRED')
+            .map(e => ({
+              id: e.id,
+              time: new Date(e.first_seen_at || Date.now()).toLocaleTimeString(),
+              vehicle_no: e.plate_number || 'UNKNOWN',
+              type: e.identity_status === 'REVIEW_REQUIRED' ? 'Review Required' : 'Unlisted',
+              camera: e.camera_name || 'Gate Camera',
+              status: 'Open',
+              severity: e.entry_status === 'NOT_MATCHED' ? 'high' : 'medium',
+              action_taken: e.review_reason || 'Pending Operator Audit',
+              image_url: e.image_url
+            }));
+          setSecurityEvents(flagged);
+        }
+        if (summary) {
+          setStats(prev => ({
+            ...prev,
+            totalToday: summary.total_entries_today || 0,
+            verifiedToday: summary.authorized_count || 0,
+            unknownToday: (summary.unauthorized_count || 0) + (summary.review_required_count || 0),
+            activeAlerts: (summary.review_required_count || 0) + (summary.unresolved_count || 0)
+          }));
+        }
+      } catch {
+        // Ignore transient sync errors
+      }
+    };
+
+    syncEntries();
+    const timer = setInterval(syncEntries, 5000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [currentUser?.email, activeTab]);
+
   // Connect WebSocket once on mount
   useEffect(() => {
     const cleanupWs = connectLiveFeed(

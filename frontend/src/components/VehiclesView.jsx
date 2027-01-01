@@ -103,7 +103,7 @@ export default function VehiclesView({
 
       const role = matchedMember ? matchedMember.role : (v.associated_person?.includes('Faculty') ? 'Faculty' : v.associated_person?.includes('Staff') ? 'Staff' : 'Student');
       const userType = matchedMember ? matchedMember.userType : (role === 'Faculty' || role === 'Staff' ? 'FACULTY' : 'STUDENT');
-      const email = matchedMember ? matchedMember.email : `${String(memberName).toLowerCase().replace(/[^a-z0-9]/g, '.')}@mits.ac.in`;
+      const email = v.owner_email || (matchedMember ? matchedMember.email : '');
       const phone = matchedMember ? matchedMember.phone : '+91 98260 00000';
       const rollNumber = matchedMember ? matchedMember.rollNumber : (userType === 'STUDENT' ? `0101CS221${100 + idx}` : `FAC-${idx + 10}`);
       const department = v.department || matchedMember?.department || 'Engineering';
@@ -252,7 +252,7 @@ export default function VehiclesView({
         userType: newRole === 'Student' ? 'STUDENT' : (newRole === 'Guard' ? 'GUARD' : newRole === 'Admin' ? 'ADMIN' : 'FACULTY'),
         department: newDepartment,
         rollNumber: newRollNumber.trim() || `ID-${Math.floor(1000 + Math.random() * 9000)}`,
-        email: newEmail.trim() || `${newName.toLowerCase().replace(/\s+/g, '.')}@mits.ac.in`,
+        email: newEmail.trim() || '',
         phone: newPhone.trim() || '+91 98260 00000',
         vehicles: [formattedPlate],
         vehicleType: `${newType} (${newModel})`,
@@ -273,7 +273,7 @@ export default function VehiclesView({
         userType: newRole === 'Student' ? 'STUDENT' : (newRole === 'Guard' ? 'GUARD' : newRole === 'Admin' ? 'ADMIN' : 'FACULTY'),
         department: newDepartment,
         rollNumber: newRollNumber.trim() || `ID-${Math.floor(1000 + Math.random() * 9000)}`,
-        email: newEmail.trim() || `${newName.toLowerCase().replace(/\s+/g, '.')}@mits.ac.in`,
+        email: newEmail.trim() || '',
         phone: newPhone.trim() || '+91 98260 00000',
         vehicles: newPlate ? [newPlate.toUpperCase().trim()] : [],
         vehicleType: newPlate ? `${newType} (${newModel})` : 'Pedestrian / Duty Staff',
@@ -771,41 +771,40 @@ export default function VehiclesView({
             backgroundColor: 'var(--bg-card)',
             borderRadius: '14px',
             border: '1px solid var(--border-subtle)',
-            overflowX: 'auto',
+            overflowX: 'hidden',
             overflowY: 'auto',
             maxHeight: '520px',
-            boxShadow: 'var(--shadow-card)',
-            WebkitOverflowScrolling: 'touch'
+            boxShadow: 'var(--shadow-card)'
           }}
         >
-          <table style={{ width: '100%', minWidth: '1280px', borderCollapse: 'collapse', textAlign: 'left' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
             <thead style={{ position: 'sticky', top: 0, zIndex: 2, backgroundColor: 'var(--bg-surface)' }}>
               <tr style={{
                 borderBottom: '1px solid var(--border-subtle)',
                 backgroundColor: 'var(--bg-surface)'
               }}>
-                <th style={{ padding: '14px 16px', fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700, whiteSpace: 'nowrap', minWidth: '220px' }}>
+                <th style={{ padding: '12px 12px', fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>
                   Campus Member / Driver
                 </th>
-                <th style={{ padding: '14px 16px', fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700, whiteSpace: 'nowrap', minWidth: '190px' }}>
+                <th style={{ padding: '12px 12px', fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>
                   Vehicle Title Owner
                 </th>
-                <th style={{ padding: '14px 16px', fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700, whiteSpace: 'nowrap', minWidth: '130px' }}>
+                <th style={{ padding: '12px 12px', fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>
                   Role & ID
                 </th>
-                <th style={{ padding: '14px 16px', fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700, whiteSpace: 'nowrap', minWidth: '150px' }}>
+                <th style={{ padding: '12px 12px', fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>
                   Department
                 </th>
-                <th style={{ padding: '14px 16px', fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700, whiteSpace: 'nowrap', minWidth: '210px' }}>
+                <th style={{ padding: '12px 12px', fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>
                   Vehicle & License Plate
                 </th>
-                <th style={{ padding: '14px 16px', fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700, whiteSpace: 'nowrap', minWidth: '120px' }}>
+                <th style={{ padding: '12px 12px', fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>
                   Pass Status
                 </th>
-                <th style={{ padding: '14px 16px', fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700, whiteSpace: 'nowrap', minWidth: '120px' }}>
+                <th style={{ padding: '12px 12px', fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700 }}>
                   Valid Till
                 </th>
-                <th style={{ padding: '14px 16px', fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700, textAlign: 'right', whiteSpace: 'nowrap', minWidth: '200px' }}>
+                <th style={{ padding: '12px 12px', fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700, textAlign: 'right' }}>
                   Actions
                 </th>
               </tr>
@@ -864,9 +863,6 @@ export default function VehiclesView({
                             }}
                           >
                             {item.memberName}
-                          </div>
-                          <div style={{ color: 'var(--text-muted)', fontSize: '11px' }}>
-                            {item.email}
                           </div>
                         </div>
                       </div>

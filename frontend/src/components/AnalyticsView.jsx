@@ -35,7 +35,7 @@ import {
 
 export default function AnalyticsView() {
   const [timeRange, setTimeRange] = useState('TODAY');
-  const [breakdownMode, setBreakdownMode] = useState('CATEGORIES'); // 'CATEGORIES' | 'AUDIT'
+  const [breakdownMode, setBreakdownMode] = useState('AUDIT'); // 'CATEGORIES' | 'AUDIT'
   const [analyticsData, setAnalyticsData] = useState(null);
   const [liveSummary, setLiveSummary] = useState(null);
   const [liveEntries, setLiveEntries] = useState([]);
@@ -70,6 +70,10 @@ export default function AnalyticsView() {
 
   useEffect(() => {
     loadLiveAnalytics();
+    const timer = setInterval(() => {
+      if (!document.hidden) loadLiveAnalytics();
+    }, 10000);
+    return () => clearInterval(timer);
   }, [loadLiveAnalytics]);
 
   const dataset = useMemo(() => {
